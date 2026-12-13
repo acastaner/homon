@@ -20,6 +20,7 @@ export const ADMIN_ROUTES = [
   { path: '/admin/api-keys', name: 'API keys' },
   { path: '/admin/weather', name: 'weather' },
   { path: '/admin/alerts', name: 'alerts' },
+  { path: '/admin/tempo', name: 'tempo' },
 ] as const
 
 /**
