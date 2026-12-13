@@ -7,6 +7,7 @@ using Homon.Infrastructure.Monitoring;
 using Homon.Infrastructure.Pages;
 using Homon.Infrastructure.Persistence;
 using Homon.Infrastructure.Security;
+using Homon.Infrastructure.Tempo;
 using Homon.Infrastructure.Weather;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -53,6 +54,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHomonMessaging(configuration);
         services.AddPages();
         services.AddWeather(configuration, isProduction);
+        services.AddTempo(configuration, isProduction);
 
         return services;
     }
@@ -254,5 +256,42 @@ public static class InfrastructureServiceCollectionExtensions
         });
 
         services.AddSingleton<WeatherCache>();
+    }
+
+    private static void AddTempo(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        bool isProduction)
+    {
+        services.AddOptions<TempoOptions>()
+            .Bind(configuration.GetSection(TempoOptions.SectionName))
+            .Validate(
+                options => options.Provider != TempoProviderKind.Fake || !isProduction,
+                "Tempo:Provider=Fake refuses to start in Production.")
+            .ValidateOnStart();
+
+        services.AddHttpClient(CouleurTempoProvider.HttpClientName, client =>
+            client.BaseAddress = new Uri("https://www.api-couleur-tempo.fr/"));
+
+        // Singletons, for the same captive-dependency reason as the weather providers above: the
+        // fetcher that calls them is a singleton, and neither holds a scoped dependency.
+        services.AddSingleton<CouleurTempoProvider>();
+        services.AddSingleton<FakeTempoProvider>();
+
+        // Which provider ITempoProvider resolves to is decided from IOptions<TempoOptions> the first
+        // time something asks, never here, for the same test-override reason as AddWeather's.
+        services.AddSingleton<ITempoProvider>(serviceProvider =>
+        {
+            var tempoOptions = serviceProvider.GetRequiredService<IOptions<TempoOptions>>().Value;
+
+            return tempoOptions.Provider == TempoProviderKind.Fake
+                ? serviceProvider.GetRequiredService<FakeTempoProvider>()
+                : serviceProvider.GetRequiredService<CouleurTempoProvider>();
+        });
+
+        // A singleton, not scoped: its single-flight guard is what keeps the poller, the settings
+        // PUT and Fetch now from fetching at once, so all three must hold the same instance.
+        services.AddSingleton<TempoFetcher>();
+        services.AddHostedService<TempoPoller>();
     }
 }

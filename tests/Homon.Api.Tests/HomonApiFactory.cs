@@ -74,6 +74,11 @@ public class HomonApiFactory : WebApplicationFactory<Program>
                 // Plan 026's alert dispatcher, for the same reason as the scheduler keys above:
                 // AlertDispatcherTests construct it by hand and call DispatchOnceAsync.
                 ["Alerts:DispatcherEnabled"] = "false",
+
+                // The Tempo poller, for the same reason (AC-33): TempoPollerTests construct it by
+                // hand and call TickAsync. Its fetches would otherwise reach whatever provider the
+                // host resolves, and the default is the live one.
+                ["Tempo:PollerEnabled"] = "false",
             }));
     }
 }
