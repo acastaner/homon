@@ -2,6 +2,16 @@
   "detector": {
     "ignoreRules": [],
     "ignoreFiles": [],
-    "ignoreValues": []
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/tempo/tempo.html"
+        ],
+        "createdAt": "2026-12-13T21:55:37.958Z",
+        "reason": "agent triage: flagged lines are the banner, whose nav items fill the banner height with the 2px underline on its bottom edge, as docs/design-brief.md 'Banner' specifies and the app already ships"
+      }
+    ]
   }
 }
