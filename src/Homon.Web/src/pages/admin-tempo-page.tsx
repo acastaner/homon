@@ -218,7 +218,9 @@ function LastFetchRow({ lastFetch }: { lastFetch: TempoLastFetch }) {
 /** "Today ■ Blue · Tomorrow ■ Red", or "… · Tomorrow not announced yet": words always, swatches beside them. */
 function WhatItSaid({ today, tomorrow }: { today: TempoColour; tomorrow: TempoColour | null }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-1.5">
+    // Plain inline text, not flex: flex items drop the spaces around "·", and the line should wrap
+    // like a sentence on a narrow phone.
+    <span>
       Today <TempoSwatch colour={today} /> <ColourWord colour={today} /> · Tomorrow{' '}
       {tomorrow !== null ? (
         <>

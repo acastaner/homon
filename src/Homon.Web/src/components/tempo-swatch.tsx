@@ -16,5 +16,5 @@ const FILL: Record<TempoColour, string> = {
  * the admin page and the dashboard section (#30).
  */
 export function TempoSwatch({ colour }: { colour: TempoColour }) {
-  return <span aria-hidden="true" className={`inline-block size-3 shrink-0 rounded-[2px] ${FILL[colour]}`} />
+  return <span aria-hidden="true" className={`inline-block size-3 shrink-0 rounded-[2px] align-[-1px] ${FILL[colour]}`} />
 }
