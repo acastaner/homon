@@ -40,6 +40,14 @@ COPY --from=build --chown=$APP_UID:$APP_UID /app .
 RUN mkdir -p /keys \
  && chown $APP_UID:$APP_UID /keys
 
+# The Tempo module cuts its days at 06:00 Europe/Paris and polls on Paris time
+# (docs/ARCHITECTURE.md §3.33), which TimeZoneInfo reads from /usr/share/zoneinfo. The alpine
+# runtime image ships no zone files, so without this TempoCalendar throws
+# TimeZoneNotFoundException at its first use (checked 2026-12-13: the bare image fails, this
+# line fixes it). *Rejected*: the Debian-based aspnet image, which carries tzdata but is several
+# times larger, and NodaTime's embedded database, a dependency §3.33 already turned down.
+RUN apk add --no-cache tzdata
+
 # Run unprivileged. The base image ships an `app` user for exactly this.
 USER $APP_UID
 
