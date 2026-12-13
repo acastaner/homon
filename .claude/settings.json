@@ -44,5 +44,17 @@
         ]
       }
     ]
+  },
+  "extraKnownMarketplaces": {
+    "claude-factory": {
+      "source": {
+        "source": "github",
+        "repo": "acastaner/claude-factory"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "factory@claude-factory": true,
+    "mattpocock-skills@claude-plugins-official": true
   }
 }

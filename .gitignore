@@ -96,3 +96,7 @@ data/
 # log are one run's evidence, regenerated every time; CI on GitHub uploads its own as an
 # artifact instead.
 ci/results/
+
+# Factory job records: the GitHub issue and the merge commit are a job's durable record.
+factory/board.json
+factory/jobs/
