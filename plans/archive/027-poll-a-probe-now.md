@@ -86,7 +86,7 @@ Executed 2026-10-11 in this checkout. The suites were run one at a time:
 - `web` → 264 (261 before);
 - `e2e` → 149 at both viewport projects. The count is unchanged because the new check is one assertion inside an existing test.
 
-The manual browser check is the maintainer's, still to do.
+The maintainer did the manual browser check after the merge, on 2026-10-11, and it passed.
 
 **Independent review (2026-10-11): APPROVE.** The reviewer had fresh context and did not see the
 execution. It re-ran the suites one at a time in this checkout and got the same counts (web 264, api

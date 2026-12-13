@@ -15,7 +15,7 @@ it a worse one.
 
 **027 is merged.** `main` carries its four commits, `f7d3f1d`…`86e5a62`, fast-forwarded from `fd4f2e9`
 on 2026-10-11 on the maintainer's word, and tagged `v0.9.0` the same day. The plan's manual browser
-check was not recorded before the merge. Each row of `/admin/probes` now has a **Poll now** button,
+check was done after the merge, on 2026-10-11, and passed. Each row of `/admin/probes` now has a **Poll now** button,
 which calls `POST /api/v1/probes/{id}/poll`, Administrator only. The call runs one real poll through
 `ProbePoller`, the singleton that now owns the poll for both the scheduler and the button
 (`docs/ARCHITECTURE.md` §3.32), so a manual poll counts toward the threshold, can send an alert, and
