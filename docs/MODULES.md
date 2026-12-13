@@ -18,6 +18,7 @@ index, the order, and the constraints found while scaffolding so nobody rediscov
 | 011 | Calendar | `Domain/Calendar/` | Several ICS sources merged, colour per source |
 | 012 | Design pass | `src/Homon.Web/` | Tokens, components, dark mode — from `docs/design-brief.md` |
 | 021 | Message gateway + API-key admin | `Domain/Messaging/` | Push-report ingestion (API key), reporters, the `message` probe kind, 32-day retention, admin key management — supersedes 008 |
+| #28 | Tempo (optional) | `Domain/Tempo/` | EDF Tempo day colour: today, tomorrow and season counts on the dashboard; email when tomorrow is announced Red or White. Off by default (ARCHITECTURE §3.33) |
 
 ## Requirements, verbatim from the brief
 

@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Homon: Tempo, Day band and the admin page</title>
+<!--
+  The chosen design for the Tempo module (issue #28): direction "Day band", picked by the
+  maintainer on 13 December 2026 from three compositions. Documentation only: nothing here is
+  imported by the build. Tokens are the hex values in docs/design-brief.md "Colour tokens".
+  Fonts load from Google Fonts here only; the app self-hosts the same faces. To see the light
+  scheme, add class "light" to <body>.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#1e1d1b; --surface:#262421; --line:#3a3733; --line-strong:#4d4943;
+    --text:#ece8e0; --muted:#a39d92; --up:#3fb950; --unstable:#f0883e; --down:#fe5950;
+    --unknown:#928c7e; --unstable-bg:#3d2a1c; --down-bg:#3f2222; --source-1:#3d8ae0;
+  }
+  body.light {
+    --bg:#f6f4ef; --surface:#fffdf9; --line:#e2ddd3; --line-strong:#c9c2b4;
+    --text:#1c1a17; --muted:#6b655b; --up:#1a7f37; --unstable:#be3d04; --down:#b91c1c;
+    --unknown:#746d63; --unstable-bg:#fdeadb; --down-bg:#fbe1e1; --source-1:#3a67d0;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#121110; color:var(--text); font:14.5px/1.45 'IBM Plex Sans','Segoe UI',sans-serif; padding:40px; }
+  body.light { background:#dcd8cf; }
+  .mono { font-family:'IBM Plex Mono',Menlo,monospace; font-variant-numeric:tabular-nums; }
+  .muted { color:var(--muted); }
+  svg { fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; }
+
+  .sheet-title { font-size:20px; font-weight:600; margin-bottom:6px; color:#ece8e0; }
+  .sheet-note { color:#a39d92; max-width:960px; margin-bottom:24px; font-size:14px; }
+  .pair { display:flex; gap:40px; align-items:flex-start; margin-bottom:64px; flex-wrap:wrap; }
+  .frame-label { font:600 12px 'IBM Plex Mono',monospace; color:#a39d92; margin-bottom:8px; letter-spacing:.04em; }
+  .frame { background:var(--bg); border:1px solid #000; }
+  .desk { width:1440px; padding:32px 100px 40px; }
+  .phone { width:412px; padding:20px 16px 26px; }
+  .state { width:620px; padding:20px; }
+
+  .sec-label { display:flex; align-items:baseline; gap:12px; font-size:12px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-bottom:10px; }
+  .sec-label .meta { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:400; font-size:13px; }
+  .sec + .sec { margin-top:32px; }
+  .phone .sec + .sec { margin-top:26px; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:6px; }
+  .ghost { height:64px; opacity:.55; }
+
+  /* The colour mark: a swatch beside the word, never one without the other. */
+  .sw { display:inline-block; width:12px; height:12px; border-radius:2px; flex:none; }
+  .sw.blue { background:var(--source-1); }
+  .sw.white { background:var(--text); box-shadow:inset 0 0 0 1px var(--line-strong); }
+  .sw.red { background:var(--down); }
+  .sw.pending { box-shadow:inset 0 0 0 1.5px var(--line-strong); }
+  .sw.unknown { background:var(--unknown); }
+  .w { font-weight:600; }
+  .w.red { color:var(--down); }
+
+  /* ---- Day band ---- */
+  .band-wrap { padding:30px 16px 14px; }
+  .phone .band-wrap { padding:28px 14px 12px; }
+  .band { position:relative; display:grid; grid-template-columns:1fr 1fr; gap:2px; height:28px; }
+  .phone .band { height:24px; }
+  .seg { border-radius:3px; }
+  .seg.blue { background:color-mix(in oklch, var(--source-1) 55%, var(--surface)); }
+  .seg.red { background:color-mix(in oklch, var(--down) 60%, var(--surface)); }
+  .seg.white { background:color-mix(in oklch, var(--text) 78%, var(--surface)); }
+  .seg.pending { box-shadow:inset 0 0 0 1.5px var(--line-strong); background:repeating-linear-gradient(135deg, transparent 0 10px, color-mix(in oklch, var(--line) 60%, transparent) 10px 12px); }
+  .seg.unknown { background:color-mix(in oklch, var(--unknown) 40%, var(--surface)); }
+  .now { position:absolute; top:-6px; bottom:-6px; width:2px; background:var(--text); }
+  .nowlab { position:absolute; top:-24px; transform:translateX(-50%); font:600 12px 'IBM Plex Mono',monospace; color:var(--text); white-space:nowrap; }
+  .edge { display:flex; justify-content:space-between; font:12.5px 'IBM Plex Mono',monospace; color:var(--muted); margin-top:6px; }
+  .phone .edge { font-size:12px; }
+  .under { display:grid; grid-template-columns:1fr 1fr; gap:2px; margin-top:10px; }
+  .under > div { display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .under .k { font-size:13px; color:var(--muted); }
+  .under .v { display:flex; align-items:center; gap:8px; font-size:17px; font-weight:600; }
+  .phone .under .v { font-size:15.5px; }
+  .under .v.quiet { font-size:15px; font-weight:500; color:var(--muted); }
+  .under .s { font:13px 'IBM Plex Mono',monospace; color:var(--muted); }
+  .phone .under .s { font-size:12.5px; }
+  .foot { display:flex; flex-wrap:wrap; gap:4px 22px; padding:10px 16px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); }
+  .phone .foot { padding:10px 14px; font-size:12.5px; }
+  .foot b { color:var(--text); font-weight:500; }
+  .msg { padding:14px 16px; font-size:13.5px; color:var(--muted); }
+
+  /* ---- Admin (plan 025's look) ---- */
+  .banner { height:56px; background:var(--surface); border-bottom:1px solid var(--line-strong); display:flex; align-items:center; gap:28px; padding:0 48px; margin:-32px -100px 32px; }
+  .phone .banner { height:52px; padding:0 16px; margin:-20px -16px 20px; gap:16px; }
+  .site { font-size:18px; font-weight:700; }
+  .nav { font-size:15px; font-weight:500; color:var(--muted); height:100%; display:flex; align-items:center; }
+  .nav.cur { color:var(--text); box-shadow:inset 0 -2px 0 var(--text); }
+  .admin-wrap { display:grid; grid-template-columns:200px 1fr; gap:40px; }
+  .phone .admin-wrap { display:block; }
+  .side { display:flex; flex-direction:column; gap:2px; font-size:14px; }
+  .phone .side { display:none; }
+  .side a { color:var(--muted); padding:7px 10px; border-radius:6px; border:1px solid transparent; }
+  .side a.cur { color:var(--text); background:var(--surface); border-color:var(--line); }
+  .ph { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; border-bottom:1px solid var(--line-strong); padding-bottom:16px; margin-bottom:28px; }
+  .phone .ph { flex-direction:column; align-items:stretch; }
+  .ph h1 { font-size:26px; font-weight:600; letter-spacing:-.01em; }
+  .phone .ph h1 { font-size:22px; }
+  .ph p { color:var(--muted); font-size:14px; max-width:680px; margin-top:6px; }
+  .btn2 { display:inline-flex; align-items:center; gap:8px; height:40px; padding:0 12px; border:1px solid var(--line); border-radius:6px; font:500 13.5px 'IBM Plex Sans',sans-serif; color:var(--text); background:transparent; white-space:nowrap; }
+  .btn2 svg { width:16px; height:16px; stroke-width:2; }
+  .btn1 { display:inline-flex; align-items:center; height:40px; padding:0 16px; border-radius:6px; font:500 14px 'IBM Plex Sans',sans-serif; color:var(--bg); background:var(--text); border:0; }
+  .head, .row { display:grid; grid-template-columns:132px 1fr 1.4fr; gap:14px; align-items:center; padding:0 16px; }
+  .head { padding-top:8px; padding-bottom:8px; font-size:11.5px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--line); }
+  .row { min-height:48px; }
+  .phone .head { display:none; }
+  .phone .row { grid-template-columns:1fr auto; padding:12px 14px; gap:2px 12px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600; }
+  .chip svg { width:16px; height:16px; stroke-width:2.25; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:20px; display:flex; flex-direction:column; gap:18px; }
+  .phone .card { padding:16px; }
+  .card h2 { font-size:15px; font-weight:600; }
+  .switch-line { display:flex; align-items:center; gap:12px; min-height:40px; }
+  .switch { width:36px; height:20px; border-radius:10px; background:var(--text); position:relative; flex:none; }
+  .switch::after { content:''; position:absolute; top:2px; right:2px; width:16px; height:16px; border-radius:50%; background:var(--bg); }
+  .lbl { font-size:13px; font-weight:500; }
+  .hint { font-size:13px; color:var(--muted); }
+  fieldset { border:1px solid var(--line); border-radius:6px; padding:12px 16px 16px; display:flex; flex-direction:column; gap:4px; }
+  legend { padding:0 4px; font-size:12px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); }
+  .cb { display:flex; align-items:center; gap:10px; min-height:40px; font-size:14px; }
+  .box { width:18px; height:18px; border-radius:4px; border:1px solid var(--line-strong); display:inline-flex; align-items:center; justify-content:center; flex:none; }
+  .box.on { background:var(--text); border-color:var(--text); }
+  .box.on svg { width:13px; height:13px; stroke:var(--bg); stroke-width:3; }
+  .notice { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--unstable); background:var(--unstable-bg); border-radius:6px; padding:10px 12px; font-size:14px; }
+  .notice svg { width:16px; height:16px; stroke:var(--unstable); stroke-width:2.25; flex:none; margin-top:2px; }
+  .notice a { color:var(--text); text-decoration:underline; text-decoration-color:var(--line-strong); text-underline-offset:3px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+</svg>
+
+<h1 class="sheet-title">Tempo: Day band</h1>
+<p class="sheet-note">The band covers the two Tempo days the widget answers for: from the start of the day in force (06:00) to the end of tomorrow (06:00 two days on). The Now tick sits where the current Paris time falls on it. Under each segment are its label, its colour as a swatch and a word, and one mono line: the countdown under Today, the span under Tomorrow. Blue uses the calendar's blue, White the ink colour, and Red the <span class="mono">down</span> red. There is no new hue. Sample time: Sunday 13 December 2026, 14:20 Paris.</p>
+
+<div class="frame-label">DASHBOARD · 1440 AND 412</div>
+<div class="pair">
+  <div class="frame desk">
+    <div class="sec">
+      <h2 class="sec-label">Tempo<span class="meta">Paris time</span></h2>
+      <div class="panel">
+        <div class="band-wrap">
+          <div class="band"><div class="seg blue"></div><div class="seg red"></div><span class="now" style="left:17.7%"></span><span class="nowlab" style="left:17.7%">Now 14:20</span></div>
+          <div class="edge"><span>Sun 06:00</span><span>Mon 06:00</span><span>Tue 06:00</span></div>
+          <div class="under">
+            <div><span class="k">Today</span><span class="v"><span class="sw blue"></span>Blue</span><span class="s">ends in 15 h 40 min</span></div>
+            <div><span class="k">Tomorrow</span><span class="v"><span class="sw red"></span><span class="w red">Red</span></span><span class="s">Mon 14 Dec 06:00 → Tue 06:00</span></div>
+          </div>
+        </div>
+        <div class="foot"><span>Red days left <b class="mono">18</b><span class="mono">/22</span></span><span>White days left <b class="mono">38</b><span class="mono">/43</span></span><span>Season 2026–2027</span></div>
+      </div>
+    </div>
+    <div class="sec"><h2 class="sec-label">Services</h2><div class="panel ghost"></div></div>
+  </div>
+  <div class="frame phone">
+    <div class="sec">
+      <h2 class="sec-label">Tempo<span class="meta">Paris time</span></h2>
+      <div class="panel">
+        <div class="band-wrap">
+          <div class="band"><div class="seg blue"></div><div class="seg red"></div><span class="now" style="left:17.7%"></span><span class="nowlab" style="left:22%">Now 14:20</span></div>
+          <div class="edge"><span>Sun 06:00</span><span>Mon 06:00</span><span>Tue</span></div>
+          <div class="under">
+            <div><span class="k">Today</span><span class="v"><span class="sw blue"></span>Blue</span><span class="s">ends in 15 h 40 min</span></div>
+            <div><span class="k">Tomorrow</span><span class="v"><span class="sw red"></span><span class="w red">Red</span></span><span class="s">Mon 14 Dec 06:00<br>→ Tue 06:00</span></div>
+          </div>
+        </div>
+        <div class="foot"><span>Red left <b class="mono">18</b><span class="mono">/22</span></span><span>White left <b class="mono">38</b><span class="mono">/43</span></span></div>
+      </div>
+    </div>
+    <div class="sec"><h2 class="sec-label">Services</h2><div class="panel ghost"></div></div>
+  </div>
+</div>
+
+<div class="frame-label">STATES · 620</div>
+<div class="pair">
+  <div>
+    <div class="frame-label">WEDNESDAY 09:10 · TOMORROW NOT ANNOUNCED YET</div>
+    <div class="frame state"><div class="panel">
+      <div class="band-wrap">
+        <div class="band"><div class="seg white"></div><div class="seg pending"></div><span class="now" style="left:6.4%"></span><span class="nowlab" style="left:9%">Now 09:10</span></div>
+        <div class="edge"><span>Wed 06:00</span><span>Thu 06:00</span><span>Fri 06:00</span></div>
+        <div class="under">
+          <div><span class="k">Today</span><span class="v"><span class="sw white"></span>White</span><span class="s">ends in 20 h 50 min</span></div>
+          <div><span class="k">Tomorrow</span><span class="v quiet"><span class="sw pending"></span>Not announced yet</span><span class="s">usually around 11:00</span></div>
+        </div>
+      </div>
+      <div class="foot"><span>Red days left <b class="mono">18</b><span class="mono">/22</span></span><span>White days left <b class="mono">37</b><span class="mono">/43</span></span></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="frame-label">TUESDAY 03:00 · BEFORE 06:00, MONDAY'S DAY IS STILL IN FORCE</div>
+    <div class="frame state"><div class="panel">
+      <div class="band-wrap">
+        <div class="band"><div class="seg red"></div><div class="seg white"></div><span class="now" style="left:43.6%"></span><span class="nowlab" style="left:43.6%">Now 03:00</span></div>
+        <div class="edge"><span>Mon 06:00</span><span>Tue 06:00</span><span>Wed 06:00</span></div>
+        <div class="under">
+          <div><span class="k">Today</span><span class="v"><span class="sw red"></span><span class="w red">Red</span></span><span class="s">ends in 3 h 00 min</span></div>
+          <div><span class="k">Tomorrow</span><span class="v"><span class="sw white"></span>White</span><span class="s">Tue 15 Dec 06:00 → Wed 06:00</span></div>
+        </div>
+      </div>
+      <div class="foot"><span>Red days left <b class="mono">17</b><span class="mono">/22</span></span><span>White days left <b class="mono">38</b><span class="mono">/43</span></span></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="frame-label">WEDNESDAY 19:00 · NOTHING ANNOUNCED BY THE 18:00 CUTOFF</div>
+    <div class="frame state"><div class="panel">
+      <div class="band-wrap">
+        <div class="band"><div class="seg blue"></div><div class="seg unknown"></div><span class="now" style="left:27.1%"></span><span class="nowlab" style="left:27.1%">Now 19:00</span></div>
+        <div class="edge"><span>Wed 06:00</span><span>Thu 06:00</span><span>Fri 06:00</span></div>
+        <div class="under">
+          <div><span class="k">Today</span><span class="v"><span class="sw blue"></span>Blue</span><span class="s">ends in 11 h 00 min</span></div>
+          <div><span class="k">Tomorrow</span><span class="v quiet"><span class="sw unknown"></span>Unknown</span><span class="s">not announced by 18:00</span></div>
+        </div>
+      </div>
+      <div class="foot"><span>Red days left <b class="mono">18</b><span class="mono">/22</span></span><span>White days left <b class="mono">37</b><span class="mono">/43</span></span></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="frame-label">THE PROVIDER IS DOWN AND NOTHING IS CACHED</div>
+    <div class="frame state"><div class="panel"><p class="msg">Tempo is temporarily unavailable.</p></div></div>
+    <p class="sheet-note" style="margin-top:10px;max-width:620px">The same sentence and panel as Weather's 503. If the module is off, the API answers 204 and the section is left out entirely, with no empty state, because a household not on Tempo never sees it.</p>
+  </div>
+</div>
+
+<h1 class="sheet-title">Admin → Tempo</h1>
+<p class="sheet-note">Plan 025's admin look, approved as drawn. Shown with the module on and alert emails off in Alerts, so the notice is visible.</p>
+<div class="pair">
+  <div class="frame desk">
+    <div class="banner"><span class="site">Homon</span><span class="nav">Dashboard</span><span class="nav cur">Admin</span></div>
+    <div class="admin-wrap">
+      <nav class="side"><a>Probes</a><a>Probe groups</a><a>Links</a><a>Pages</a><a>Weather</a><a class="cur">Tempo</a><a>Alerts</a><a>Reporters</a><a>API keys</a></nav>
+      <div>
+        <div class="ph">
+          <div><h1>Tempo</h1><p>The EDF Tempo tariff colour, for households on that contract. Off by default; when off, the dashboard shows nothing.</p></div>
+          <button class="btn2"><svg><use href="#i-refresh"/></svg>Fetch now</button>
+        </div>
+        <div class="sec">
+          <h2 class="sec-label">Last fetch<span class="meta">Polled from 10:30 to 18:00, Paris time, until tomorrow is announced</span></h2>
+          <div class="panel">
+            <div class="head"><span>Result</span><span>When</span><span>What it said</span></div>
+            <div class="row"><span class="chip" style="color:var(--up)"><svg><use href="#i-check"/></svg>OK</span><span class="mono" style="font-size:13.5px">Sun 13 Dec 2026, 10:45 <span class="muted">Paris</span></span><span style="font-size:14px">Today <span class="sw blue"></span> Blue · Tomorrow <span class="sw red"></span> <span class="w red">Red</span></span></div>
+          </div>
+        </div>
+        <div class="sec">
+          <form class="card">
+            <h2>Settings</h2>
+            <div class="switch-line"><span class="switch"></span><span class="lbl">Show Tempo on the dashboard</span></div>
+            <fieldset>
+              <legend>Email me when tomorrow is</legend>
+              <label class="cb"><span class="box on"><svg><use href="#i-check"/></svg></span><span class="sw red"></span>Red</label>
+              <label class="cb"><span class="box on"><svg><use href="#i-check"/></svg></span><span class="sw white"></span>White</label>
+              <label class="cb"><span class="box"></span><span class="sw blue"></span>Blue</label>
+              <p class="hint">One email per announced day, sent to the Alerts recipients as soon as the colour is known.</p>
+            </fieldset>
+            <div class="notice"><svg><use href="#i-alert"/></svg><span>Alert emails are off, so nothing will be sent. Turn them on under Admin → <a>Alerts</a>.</span></div>
+            <div><button class="btn1">Save</button></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="frame phone">
+    <div class="banner"><span class="site" style="font-size:17px">Homon</span><span class="nav">Dashboard</span><span class="nav cur">Admin</span></div>
+    <div class="admin-wrap"><div>
+      <div class="ph">
+        <div><h1>Tempo</h1><p>The EDF Tempo tariff colour, for households on that contract. Off by default; when off, the dashboard shows nothing.</p></div>
+        <div><button class="btn2"><svg><use href="#i-refresh"/></svg>Fetch now</button></div>
+      </div>
+      <div class="sec">
+        <h2 class="sec-label">Last fetch</h2>
+        <div class="panel"><div class="row"><span class="mono" style="font-size:13px">Sun 13 Dec, 10:45 <span class="muted">Paris</span></span><span class="chip" style="color:var(--up)"><svg><use href="#i-check"/></svg>OK</span><span class="muted" style="font-size:13.5px;grid-column:1 / -1">Today Blue · Tomorrow <span class="w red">Red</span></span></div></div>
+      </div>
+      <div class="sec">
+        <form class="card">
+          <h2>Settings</h2>
+          <div class="switch-line"><span class="switch"></span><span class="lbl">Show Tempo on the dashboard</span></div>
+          <fieldset>
+            <legend>Email me when tomorrow is</legend>
+            <label class="cb"><span class="box on"><svg><use href="#i-check"/></svg></span><span class="sw red"></span>Red</label>
+            <label class="cb"><span class="box on"><svg><use href="#i-check"/></svg></span><span class="sw white"></span>White</label>
+            <label class="cb"><span class="box"></span><span class="sw blue"></span>Blue</label>
+          </fieldset>
+          <div class="notice"><svg><use href="#i-alert"/></svg><span>Alert emails are off, so nothing will be sent. Turn them on under Admin → <a>Alerts</a>.</span></div>
+          <div><button class="btn1">Save</button></div>
+        </form>
+      </div>
+    </div></div>
+  </div>
+</div>
+</body>
+</html>

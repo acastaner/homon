@@ -1038,6 +1038,51 @@ Plan 027. Each row of `/admin/probes` has a "Poll now" button, which calls
   refused (409) and its button is disabled. Manual polls bypass `MaxConcurrentPolls`: one click
   polls one probe.
 
+### 3.33 Tempo: an optional module that polls in Paris time and mails through the outbox
+
+Issue #28. The Tempo module shows French households on EDF's Tempo tariff today's and tomorrow's
+day colour (Blue, White or Red), and emails when tomorrow is announced in a colour they chose. It
+is **off by default**. While it is off, `GET /api/v1/tempo` answers 204 and the dashboard leaves the
+section out entirely. That is unlike Weather's "not configured" panel (§3.19), because a household
+not on Tempo should never see the module.
+
+- **A Tempo day runs 06:00 to 06:00 Paris time**, not midnight to midnight. "Today" means the Tempo
+  day in force now: at 03:00 on a Tuesday, today is still Monday's colour. The widget and the email
+  show each day's span. The schedule and the day boundary are computed in `Europe/Paris` with
+  .NET's `TimeZoneInfo` and the injected `TimeProvider`. Both DST changes fall inside the Tempo
+  season, so neither UTC nor the server's zone will do. *Rejected*: NodaTime. It would be a new
+  dependency for one zone. The production image must carry tzdata for this zone.
+- **The source sits behind an `ITempoProvider`**, chosen by `Tempo:Provider` (`CouleurTempo`, the
+  default, or `Fake`, which is refused in Production), the same way weather sits behind
+  `IWeatherProvider`. The first provider is api-couleur-tempo.fr: unofficial, no key, JSON. *Not
+  yet*: RTE's official API, which needs a registered OAuth client and is the provider to add if the
+  unofficial one proves unreliable. The SPA never calls a provider; the server stores what it
+  fetched.
+- **A background `TempoPoller` asks once a day, gently.** It polls every 15 minutes from 10:30 to
+  18:00 Paris time until tomorrow's colour is announced, then stops for the day. It also fetches
+  once at startup, once when the module is switched on, and when the administrator presses
+  **Fetch now**. These numbers are constants, not settings: nobody needs to tune them, and every
+  setting is one more thing to test. A day that is still unannounced at 18:00 shows as *Unknown*
+  and sends no email.
+- **Storage.** Fetched days live in a `TempoDay` table keyed by date and are kept (about 365 small
+  rows a year). Settings live in a `TempoSettings` singleton row: on/off, the alert colours
+  (Red and White by default), and the last fetch's time and result. The season counts (red and
+  white days left) are cached in memory and refreshed with each poll.
+- **Mail goes through the alert outbox, not a second mail path** (§3.31). An announced day in a
+  chosen colour adds one `AlertNotification` of kind `Tempo`, with the day in a nullable
+  `TempoDay` column. A unique index on `(Kind, TempoDay)` makes the database refuse a second email
+  for the same day, whatever a restart or two overlapping polls do. *Rejected*: deduplicating in
+  code with the date in `Detail`, as the test alert does. That is weaker, and the outbox would
+  then hold an unindexed date. The row is added only if the module is on, the colour is chosen,
+  and the day has not started yet (before its 06:00). If Homon comes back at 07:00 after being
+  down all evening, it sends nothing. The dispatcher skips the row when alert emails are off, as it
+  does for outages. The email gives times in Paris time, not UTC: "Red: Monday 14 December, 06:00
+  → Tuesday 06:00 (Paris time)". `ProbeName` holds "Tempo" until the outbox's probe-centric
+  column names are generalised.
+- **Who.** `GET /tempo` is `Reader`. The settings endpoints and Fetch now are `Administrator`,
+  session only, and take `application/json`. The design is `docs/design/tempo/tempo.html`
+  ("Day band", chosen 13 December 2026).
+
 ## 4. Things this record does not yet decide
 
 The calendar provider. It is a module plan's decision and will be recorded here when made.

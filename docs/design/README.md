@@ -22,6 +22,16 @@ page as a record of what was compared. They are not a source for anything.
 
 Where an artboard and the written guidelines disagree, the guidelines win; fix the artboard.
 
+## Tempo (issue #28)
+
+| File | What it shows |
+| --- | --- |
+| `tempo/tempo.html` | The Tempo section ("Day band", chosen 13 December 2026) at 1440px and 412px, its states, and Admin → Tempo |
+| `tempo/tempo-dark.png` | That file rendered, for reading without a browser |
+
+It is a single static page in this repository's tokens, not a canvas. The three compositions it
+was chosen from (Day band, Changeover board, Two rows) are not kept.
+
 ## Conventions inside an artboard
 
 - An artboard is a self-contained HTML page in the Design Components format the Claude
