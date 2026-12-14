@@ -1,4 +1,5 @@
 using Homon.Domain.Alerts;
+using Homon.Domain.Tempo;
 using Homon.Infrastructure.Alerts;
 using Homon.Infrastructure.Email;
 using Homon.Infrastructure.Persistence;
@@ -152,6 +153,48 @@ public class AlertDispatcherTests(ApiDatabaseFactory factory) : IClassFixture<Ap
         var database = scope.ServiceProvider.GetRequiredService<HomonDbContext>();
         Assert.False(await database.AlertNotifications.AnyAsync(n => n.Id == sent));
         Assert.True(await database.AlertNotifications.AnyAsync(n => n.Id == pending));
+    }
+
+    // AC-18 (#31): the skip rule covers a Tempo row with no change to the dispatcher.
+    [DatabaseFact]
+    public async Task AC18_with_alerts_off_a_pending_Tempo_row_is_skipped_and_nothing_is_sent()
+    {
+        await ResetAsync(enabled: false);
+        var id = await SeedTempoAsync();
+
+        await BuildDispatcher().DispatchOnceAsync(CancellationToken.None);
+
+        var row = await LoadAsync(id);
+        Assert.Equal(AlertDeliveryState.Skipped, row.State);
+        Assert.Equal("Alerts were switched off.", row.LastError);
+        Assert.Empty(factory.Emails.Sent);
+    }
+
+    // AC-19 (#31)
+    [DatabaseFact]
+    public async Task AC19_with_alerts_on_a_pending_Tempo_row_is_sent_to_every_recipient()
+    {
+        await ResetAsync(enabled: true);
+        var id = await SeedTempoAsync();
+
+        await BuildDispatcher().DispatchOnceAsync(CancellationToken.None);
+
+        Assert.Equal(AlertDeliveryState.Sent, (await LoadAsync(id)).State);
+        var message = Assert.Single(factory.Emails.Sent);
+        Assert.Equal(["a@example.test", "b@example.test"], message.To);
+        Assert.Equal("Tempo: tomorrow is Red", message.Subject);
+    }
+
+    private async Task<long> SeedTempoAsync()
+    {
+        using var scope = factory.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<HomonDbContext>();
+
+        var row = AlertNotification.ForTempo(new DateOnly(2026, 6, 2), TempoColour.Red, Now.AddMinutes(-1));
+        database.AlertNotifications.Add(row);
+        await database.SaveChangesAsync();
+
+        return row.Id;
     }
 
     private AlertDispatcher BuildDispatcher() =>
