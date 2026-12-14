@@ -53,6 +53,7 @@ export function CollapsibleSection({
   collapsed,
   onToggle,
   summary,
+  meta,
   arrange,
   children,
 }: {
@@ -69,6 +70,13 @@ export function CollapsibleSection({
   onToggle: () => void
   /** Shown beside the heading while collapsed, for probe sections only. */
   summary?: string
+  /**
+   * Quiet text at the right of the header row, collapsed or not: Tempo's "Paris time" (#30, OQ-2).
+   * Text, not a node, for the same reason `arrange` is typed: this component keeps owning what goes
+   * in its header row. It sits OUTSIDE the <h2>, so the heading's text, the region's accessible name
+   * and e2e/dashboard-groups.spec.ts's exact match all stay the bare section name.
+   */
+  meta?: string
   /** Present only while the dashboard is in arrange mode. */
   arrange?: SectionArrangeControls
   children: ReactNode
@@ -101,12 +109,15 @@ export function CollapsibleSection({
         {collapsed && summary !== undefined && summary !== '' ? (
           <span className="mono text-[12.5px] text-muted">{summary}</span>
         ) : null}
+        {/* ml-auto pushes it to the right edge; the arrange pair then follows it without a second
+            auto margin, which would split the free space and strand the meta mid-row. */}
+        {meta === undefined ? null : <span className="ml-auto text-[13px] text-muted">{meta}</span>}
         {/* The name lives in an sr-only span INSIDE each button — the icon-only pattern
             components/theme-toggle.tsx already uses. Inside the <h2> instead, it would break
             e2e/dashboard-groups.spec.ts's exact textContent match and every
             getByRole('region', { name }) that reads this heading through aria-labelledby. */}
         {arrange === undefined ? null : (
-          <span className="ml-auto flex shrink-0 items-center gap-1">
+          <span className={`${meta === undefined ? 'ml-auto' : ''} flex shrink-0 items-center gap-1`}>
             <button type="button" onClick={arrange.onMoveUp} disabled={!arrange.canMoveUp} className={ARRANGE_BUTTON}>
               <ArrowUp aria-hidden="true" size={16} />
               <span className="sr-only">Move {label ?? heading} up</span>

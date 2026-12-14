@@ -12,6 +12,7 @@ const anonymous = {
   // and its Weather section (plan 010's useWeather()).
   '/api/v1/pages': { body: [] },
   '/api/v1/weather': { status: 204 },
+  '/api/v1/tempo': { status: 204 },
 }
 
 afterEach(() => {

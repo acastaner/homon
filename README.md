@@ -10,8 +10,8 @@ administrator through the admin pages; anyone on the trusted network reads the d
 without signing in (a switch closes it if you want that).
 
 **Status: in use.** Monitoring (ping and HTTP probes, groups, uptime), links, pages, the weather
-page and the message gateway have landed, dark-by-default and styled; SMB and SNMP probes, the
-family calendar and email alerts have not. `docs/MODULES.md` is the roadmap;
+page, the message gateway and the optional Tempo tariff section have landed, dark-by-default and
+styled; SMB and SNMP probes, the family calendar and email alerts have not. `docs/MODULES.md` is the roadmap;
 `docs/design-brief.md` is what the design pass works from.
 
 ## Stack
