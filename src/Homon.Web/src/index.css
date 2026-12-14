@@ -124,25 +124,29 @@ body {
 
 /*
  * The Tempo Day band's segment fills (#30; docs/design/tempo/tempo.html, `.seg`). Each colour's
- * token mixed towards `surface` in oklch, at the artboard's exact proportions, so the band reads as
- * a tint on the panel rather than a solid block and the Now tick (`text`) stays visible on every
- * fill. Hand-written for the same reason as the row tints above: a Tailwind arbitrary value cannot
+ * token mixed towards `surface` at the artboard's proportions, so the band reads as a tint on the
+ * panel rather than a solid block and the Now tick (`text`) stays visible on every fill.
+ *
+ * In oklab, NOT the artboard's oklch: with these oklch tokens, an oklch mix interpolates HUE the
+ * short way from the colour to the warm surface (hue 78), so Blue (253) came out teal and Red (27)
+ * orange — not what the approved picture (docs/design/tempo/tempo-dark.png) shows. oklab mixes the
+ * a/b axes straight, which keeps each tint on its own hue, as drawn. Hand-written for the same reason as the row tints above: a Tailwind arbitrary value cannot
  * carry a nested color-mix inside a repeating gradient legibly. Tokens only, no new hue (§3.33).
  */
 .tempo-seg-blue {
-  background-color: color-mix(in oklch, var(--color-source-1) 55%, var(--color-surface));
+  background-color: color-mix(in oklab, var(--color-source-1) 55%, var(--color-surface));
 }
 
 .tempo-seg-white {
-  background-color: color-mix(in oklch, var(--color-text) 78%, var(--color-surface));
+  background-color: color-mix(in oklab, var(--color-text) 78%, var(--color-surface));
 }
 
 .tempo-seg-red {
-  background-color: color-mix(in oklch, var(--color-down) 60%, var(--color-surface));
+  background-color: color-mix(in oklab, var(--color-down) 60%, var(--color-surface));
 }
 
 .tempo-seg-unknown {
-  background-color: color-mix(in oklch, var(--color-unknown) 40%, var(--color-surface));
+  background-color: color-mix(in oklab, var(--color-unknown) 40%, var(--color-surface));
 }
 
 /* Not announced yet: a ring and the paused hatch's 135° rhythm, so it reads as "no colour yet"

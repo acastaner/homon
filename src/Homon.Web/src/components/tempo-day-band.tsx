@@ -148,11 +148,12 @@ function TempoDayBand({
   const tomorrowStartAt = parisMoment(tempo.tomorrow.start)
   const tomorrowEndAt = parisMoment(tempo.tomorrow.end)
 
+  // The no-break space keeps "by 18:00" on one line when the phone column wraps the line.
   const tomorrowLine =
     nextMark === 'notAnnounced'
       ? { visible: `usually around ${ANNOUNCED_AROUND}`, heard: `Tomorrow: not announced yet, usually around ${ANNOUNCED_AROUND}.` }
       : nextMark === 'unknown'
-        ? { visible: `not announced by ${ANNOUNCEMENT_CUTOFF}`, heard: `Tomorrow: Unknown, not announced by ${ANNOUNCEMENT_CUTOFF}.` }
+        ? { visible: `not announced by\u00a0${ANNOUNCEMENT_CUTOFF}`, heard: `Tomorrow: Unknown, not announced by ${ANNOUNCEMENT_CUTOFF}.` }
         : null
 
   const season = tempo.season
