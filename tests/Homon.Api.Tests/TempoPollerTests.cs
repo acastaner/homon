@@ -17,6 +17,8 @@ namespace Homon.Api.Tests;
 /// </summary>
 public class TempoPollerTests(ApiDatabaseFactory factory) : IClassFixture<ApiDatabaseFactory>
 {
+    private static readonly DateOnly Dec13 = new(2026, 12, 13);
+
     private static readonly DateOnly Dec14 = new(2026, 12, 14);
 
     // ---- Fetch effects --------------------------------------------------------------------
@@ -195,6 +197,234 @@ public class TempoPollerTests(ApiDatabaseFactory factory) : IClassFixture<ApiDat
         }
 
         Assert.Equal(2, (await TempoAlertsAsync()).Count);
+    }
+
+    // AC-5: 10:45 Paris on Sunday 13 December, tomorrow (Monday 14) announced Red.
+    [DatabaseFact]
+    public async Task AC5_a_fetch_announcing_tomorrow_in_a_chosen_colour_adds_one_Tempo_row_beside_the_day()
+    {
+        await SeedAsync(isEnabled: true, alertColours: [TempoColour.Red]);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec13, TempoColour.Blue, TempoColour.Red) };
+        var clock = new FixedTimeProvider(Utc(2026, 12, 13, 9, 45)); // 10:45 Paris
+        var (_, fetcher) = Build(stub, clock);
+
+        Assert.Equal(TempoFetchOutcome.Fetched, await fetcher.FetchAsync(CancellationToken.None));
+
+        var alert = Assert.Single(await TempoAlertsAsync());
+        Assert.Equal((Dec14, "Red", clock.GetUtcNow()), (alert.TempoDay, alert.Detail, alert.OccurredAt));
+        Assert.Contains(await RowsAsync(), d => d.Date == Dec14 && d.Colour == TempoColour.Red);
+    }
+
+    // AC-6
+    [DatabaseFact]
+    public async Task AC6_an_announced_colour_that_is_not_chosen_adds_no_Tempo_row()
+    {
+        await SeedAsync(isEnabled: true, alertColours: [TempoColour.Red, TempoColour.White]);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec13, TempoColour.Blue, TempoColour.Blue) };
+        var (_, fetcher) = Build(stub, new FixedTimeProvider(Utc(2026, 12, 13, 9, 45)));
+
+        await fetcher.FetchAsync(CancellationToken.None);
+
+        Assert.Empty(await TempoAlertsAsync());
+        Assert.Contains(await RowsAsync(), d => d.Date == Dec14);
+    }
+
+    // AC-7
+    [DatabaseFact]
+    public async Task AC7_with_Blue_ticked_an_announced_Blue_tomorrow_adds_one_Tempo_row()
+    {
+        await SeedAsync(isEnabled: true, alertColours: [TempoColour.Blue]);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec13, TempoColour.Blue, TempoColour.Blue) };
+        var (_, fetcher) = Build(stub, new FixedTimeProvider(Utc(2026, 12, 13, 9, 45)));
+
+        await fetcher.FetchAsync(CancellationToken.None);
+
+        var alert = Assert.Single(await TempoAlertsAsync());
+        Assert.Equal((Dec14, "Blue"), (alert.TempoDay, alert.Detail));
+    }
+
+    // AC-8
+    [DatabaseFact]
+    public async Task AC8_with_the_module_off_no_tick_adds_a_Tempo_row()
+    {
+        await SeedAsync(isEnabled: false);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec13, TempoColour.Red, TempoColour.Red) };
+        var clock = new FixedTimeProvider(Utc(2026, 12, 13, 0, 0));
+        var (poller, _) = Build(stub, clock);
+
+        for (var minutes = 0; minutes < 24 * 60; minutes += 15)
+        {
+            await poller.TickAsync(CancellationToken.None);
+            clock.Advance(TimeSpan.FromMinutes(15));
+        }
+
+        Assert.Empty(await TempoAlertsAsync());
+    }
+
+    // AC-9: 07:00 Paris on the 14th; the 14th's Tempo day began at 06:00.
+    [DatabaseFact]
+    public async Task AC9_a_fetch_after_06_00_Paris_on_a_days_own_date_adds_no_row_for_that_day()
+    {
+        await SeedAsync(isEnabled: true);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec14, TempoColour.Red, null) };
+        var (_, fetcher) = Build(stub, new FixedTimeProvider(Utc(2026, 12, 14, 6, 0))); // 07:00 Paris
+
+        await fetcher.FetchAsync(CancellationToken.None);
+
+        Assert.Empty(await TempoAlertsAsync());
+        Assert.Contains(await RowsAsync(), d => d.Date == Dec14);
+    }
+
+    // AC-9's boundary: exactly 06:00 Paris is the start, so it is too late.
+    [DatabaseFact]
+    public async Task AC9_a_fetch_at_exactly_06_00_Paris_adds_no_row_for_that_day()
+    {
+        await SeedAsync(isEnabled: true);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec14, TempoColour.Red, null) };
+        var (_, fetcher) = Build(stub, new FixedTimeProvider(Utc(2026, 12, 14, 5, 0))); // 06:00 Paris
+
+        await fetcher.FetchAsync(CancellationToken.None);
+
+        Assert.Empty(await TempoAlertsAsync());
+    }
+
+    // AC-10 (OQ-1): at 03:00 Paris on the 14th, the provider's today (the 14th) has not started.
+    [DatabaseFact]
+    public async Task AC10_a_fetch_before_06_00_Paris_that_reports_that_date_in_a_chosen_colour_adds_one_row()
+    {
+        await SeedAsync(isEnabled: true);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec14, TempoColour.Red, null) };
+        var (_, fetcher) = Build(stub, new FixedTimeProvider(Utc(2026, 12, 14, 2, 0))); // 03:00 Paris
+
+        await fetcher.FetchAsync(CancellationToken.None);
+
+        var alert = Assert.Single(await TempoAlertsAsync());
+        Assert.Equal(Dec14, alert.TempoDay);
+    }
+
+    // AC-11: tomorrow is never announced all afternoon (today, already under way, is White).
+    [DatabaseFact]
+    public async Task AC11_ticks_from_10_30_to_after_18_00_Paris_with_tomorrow_not_announced_add_no_row()
+    {
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec13, TempoColour.White, null) };
+        var clock = new FixedTimeProvider(Utc(2026, 12, 13, 9, 30)); // 10:30 Paris
+        var poller = await StartedPollerAsync(stub, clock);
+        await SeedAsync(isEnabled: true, lastFetchAt: Utc(2026, 12, 13, 8, 0), rows: [Day(Dec13)]);
+
+        while (clock.GetUtcNow() <= Utc(2026, 12, 13, 18, 0)) // 19:00 Paris
+        {
+            await poller.TickAsync(CancellationToken.None);
+            clock.Advance(TimeSpan.FromMinutes(15));
+        }
+
+        Assert.True(stub.DaysCalls > 20);
+        Assert.Empty(await TempoAlertsAsync());
+    }
+
+    // AC-12
+    [DatabaseFact]
+    public async Task AC12_a_season_failure_on_the_same_fetch_still_keeps_the_day_and_adds_the_row()
+    {
+        await SeedAsync(isEnabled: true);
+        var stub = new StubTempoProvider
+        {
+            Days = () => StubTempoProvider.Pair(Dec13, TempoColour.Blue, TempoColour.Red),
+            Season = () => throw new TimeoutException("The Tempo provider did not answer within 10 seconds."),
+        };
+        var (_, fetcher) = Build(stub, new FixedTimeProvider(Utc(2026, 12, 13, 9, 45)));
+
+        await fetcher.FetchAsync(CancellationToken.None);
+
+        Assert.Equal(Dec14, Assert.Single(await TempoAlertsAsync()).TempoDay);
+        Assert.Contains(await RowsAsync(), d => d.Date == Dec14);
+        Assert.False((await SettingsAsync()).LastFetchSucceeded);
+    }
+
+    // AC-13, AC-17: the poller ticks again 15 minutes after the Announcement.
+    [DatabaseFact]
+    public async Task AC13_AC17_a_second_fetch_of_the_same_Announcement_keeps_one_row_and_records_a_successful_fetch()
+    {
+        await SeedAsync(isEnabled: true);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec13, TempoColour.Blue, TempoColour.Red) };
+        var clock = new FixedTimeProvider(Utc(2026, 12, 13, 9, 45));
+        var (_, fetcher) = Build(stub, clock);
+        await fetcher.FetchAsync(CancellationToken.None);
+
+        clock.Advance(TimeSpan.FromMinutes(15));
+        Assert.Equal(TempoFetchOutcome.Fetched, await fetcher.FetchAsync(CancellationToken.None));
+
+        Assert.Equal(Dec14, Assert.Single(await TempoAlertsAsync()).TempoDay);
+        await AssertSuccessfulFetchAtAsync(clock.GetUtcNow());
+        Assert.Equal(clock.GetUtcNow(), (await RowsAsync()).Single(d => d.Date == Dec14).FetchedAt);
+    }
+
+    // AC-14, AC-17: Homon restarts after the Announcement; the new poller's startup tick fetches.
+    [DatabaseFact]
+    public async Task AC14_AC17_a_restart_whose_startup_tick_fetches_the_same_Announcement_keeps_one_row()
+    {
+        await SeedAsync(isEnabled: true);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec13, TempoColour.Blue, TempoColour.Red) };
+        var clock = new FixedTimeProvider(Utc(2026, 12, 13, 9, 45));
+        var (_, before) = Build(stub, clock);
+        await before.FetchAsync(CancellationToken.None);
+
+        clock.Advance(TimeSpan.FromHours(3));
+        var (poller, _) = Build(stub, clock);
+        await poller.TickAsync(CancellationToken.None);
+
+        Assert.Equal(2, stub.DaysCalls);
+        Assert.Single(await TempoAlertsAsync());
+        await AssertSuccessfulFetchAtAsync(clock.GetUtcNow());
+    }
+
+    // AC-15, AC-17: Fetch now is the shared fetch called directly.
+    [DatabaseFact]
+    public async Task AC15_AC17_a_Fetch_now_after_the_row_exists_keeps_one_row_and_records_a_successful_fetch()
+    {
+        await SeedAsync(isEnabled: true);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec13, TempoColour.Blue, TempoColour.Red) };
+        var clock = new FixedTimeProvider(Utc(2026, 12, 13, 9, 45));
+        var (poller, fetcher) = Build(stub, clock);
+        await poller.TickAsync(CancellationToken.None); // the startup fetch queues the row
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(TempoFetchOutcome.Fetched, await fetcher.FetchAsync(CancellationToken.None));
+
+        Assert.Single(await TempoAlertsAsync());
+        await AssertSuccessfulFetchAtAsync(clock.GetUtcNow());
+    }
+
+    // AC-16, AC-17: two fetchers (each with its own single-flight guard, as two processes would
+    // have) are both held inside the provider, then released together. The day rows are already
+    // stored, as after an earlier fetch: two fetchers both *inserting* the same new day collide on
+    // the TempoDays primary key, which one process can never reach (single flight) and #31 leaves
+    // as it was.
+    [DatabaseFact]
+    public async Task AC16_AC17_two_overlapping_fetches_end_with_one_row_and_neither_throws()
+    {
+        await SeedAsync(isEnabled: true, rows: [Day(Dec13), Day(Dec14)]);
+        var stub = new StubTempoProvider { Days = () => StubTempoProvider.Pair(Dec13, TempoColour.Blue, TempoColour.Red) };
+        stub.Hold();
+        var clock = new FixedTimeProvider(Utc(2026, 12, 13, 9, 45));
+        var (_, first) = Build(stub, clock);
+        var (_, second) = Build(stub, clock);
+
+        var a = first.FetchAsync(CancellationToken.None);
+        var b = second.FetchAsync(CancellationToken.None);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (stub.DaysCalls < 2 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(2, stub.DaysCalls);
+        stub.Release();
+        var outcomes = await Task.WhenAll(a, b).WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal([TempoFetchOutcome.Fetched, TempoFetchOutcome.Fetched], outcomes);
+        Assert.Equal(Dec14, Assert.Single(await TempoAlertsAsync()).TempoDay);
+        Assert.Contains(await RowsAsync(), d => d.Date == Dec14 && d.Colour == TempoColour.Red);
+        await AssertSuccessfulFetchAtAsync(clock.GetUtcNow());
     }
 
     // ---- When the poller fetches ----------------------------------------------------------
@@ -493,6 +723,15 @@ public class TempoPollerTests(ApiDatabaseFactory factory) : IClassFixture<ApiDat
             .Where(n => n.Kind == AlertKind.Tempo)
             .OrderBy(n => n.TempoDay)
             .ToListAsync();
+    }
+
+    /// <summary>AC-17: the last fetch is a success at <paramref name="at"/>, with no failure detail.</summary>
+    private async Task AssertSuccessfulFetchAtAsync(DateTimeOffset at)
+    {
+        var settings = await SettingsAsync();
+        Assert.Equal(at, settings.LastFetchAt);
+        Assert.True(settings.LastFetchSucceeded);
+        Assert.Null(settings.LastFetchDetail);
     }
 
     private async Task<TempoSettings> SettingsAsync()
