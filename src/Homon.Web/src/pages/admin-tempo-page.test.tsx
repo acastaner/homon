@@ -8,6 +8,28 @@ import { stubFetch } from '@/test/fetch'
 
 const SETTINGS = '/api/v1/tempo/settings'
 const FETCH = '/api/v1/tempo/fetch'
+const ALERT_SETTINGS = '/api/v1/alerts/settings'
+
+const ALERTS_ON = {
+  isEnabled: true,
+  hasApiKey: true,
+  fromAddress: 'alerts@example.test',
+  fromName: 'Homon',
+  recipients: ['a@example.test'],
+  updatedAt: '2026-10-01T08:00:00Z',
+}
+
+const ALERTS_OFF = { ...ALERTS_ON, isEnabled: false }
+
+const NOTICE = 'Alert emails are off, so nothing will be sent. Turn them on under Admin → Alerts.'
+
+/**
+ * The page also reads the alert settings (#31), and stubFetch fails on an undeclared path, so every
+ * test answers that route: alert emails on (no notice) unless the test says otherwise.
+ */
+function stubPage(routes: Parameters<typeof stubFetch>[0]) {
+  return stubFetch({ [ALERT_SETTINGS]: { body: ALERTS_ON }, ...routes })
+}
 
 const FRESH = { isEnabled: false, alertColours: ['red', 'white'], lastFetch: null }
 
@@ -24,7 +46,7 @@ afterEach(() => {
 describe('AdminTempoPage', () => {
   // AC-45
   it('AC-45 renders the h1, the drawn description and a Fetch now button', async () => {
-    stubFetch({ [SETTINGS]: { body: FRESH } })
+    stubPage({ [SETTINGS]: { body: FRESH } })
 
     renderWithProviders(<AdminTempoPage />)
 
@@ -39,7 +61,7 @@ describe('AdminTempoPage', () => {
 
   // AC-46
   it('AC-46 a successful last fetch shows an OK chip, the time marked Paris, and what it said', async () => {
-    stubFetch({ [SETTINGS]: { body: SUCCEEDED } })
+    stubPage({ [SETTINGS]: { body: SUCCEEDED } })
 
     renderWithProviders(<AdminTempoPage />)
 
@@ -53,7 +75,7 @@ describe('AdminTempoPage', () => {
 
   // AC-46: tomorrow not announced yet is said in words, never as a colour.
   it('AC-46 an unannounced tomorrow reads "not announced yet"', async () => {
-    stubFetch({
+    stubPage({
       [SETTINGS]: { body: { ...SUCCEEDED, lastFetch: { ...SUCCEEDED.lastFetch, tomorrow: null } } },
     })
 
@@ -65,7 +87,7 @@ describe('AdminTempoPage', () => {
 
   // AC-47
   it('AC-47 a failed last fetch reads as a failure and shows the reason', async () => {
-    stubFetch({
+    stubPage({
       [SETTINGS]: {
         body: {
           ...SUCCEEDED,
@@ -90,7 +112,7 @@ describe('AdminTempoPage', () => {
 
   // AC-48
   it('AC-48 with no fetch yet the region shows an empty-state line, not an empty table', async () => {
-    stubFetch({ [SETTINGS]: { body: FRESH } })
+    stubPage({ [SETTINGS]: { body: FRESH } })
 
     renderWithProviders(<AdminTempoPage />)
 
@@ -101,7 +123,7 @@ describe('AdminTempoPage', () => {
 
   // AC-49
   it('AC-49 the form has the switch and the colour group, reflecting the loaded settings', async () => {
-    stubFetch({ [SETTINGS]: { body: SUCCEEDED } })
+    stubPage({ [SETTINGS]: { body: SUCCEEDED } })
 
     renderWithProviders(<AdminTempoPage />)
 
@@ -116,7 +138,7 @@ describe('AdminTempoPage', () => {
 
   // AC-50
   it('AC-50 toggling on, ticking Blue and saving sends the exact PUT body', async () => {
-    const calls = stubFetch({ [SETTINGS]: { body: FRESH } })
+    const calls = stubPage({ [SETTINGS]: { body: FRESH } })
     const user = userEvent.setup()
 
     renderWithProviders(<AdminTempoPage />)
@@ -136,7 +158,7 @@ describe('AdminTempoPage', () => {
 
   // AC-51
   it('AC-51 Fetch now posts a JSON body, and a 409 shows its detail in an alert', async () => {
-    const calls = stubFetch({
+    const calls = stubPage({
       [SETTINGS]: { body: SUCCEEDED },
       [FETCH]: {
         status: 409,
@@ -159,7 +181,7 @@ describe('AdminTempoPage', () => {
 
   // AC-52
   it('AC-52 Fetch now is disabled while the saved settings say off', async () => {
-    stubFetch({ [SETTINGS]: { body: FRESH } })
+    stubPage({ [SETTINGS]: { body: FRESH } })
 
     renderWithProviders(<AdminTempoPage />)
 
@@ -169,7 +191,7 @@ describe('AdminTempoPage', () => {
 
   // AC-53
   it('AC-53 a failed save shows an alert', async () => {
-    stubFetch({
+    stubPage({
       [`GET ${SETTINGS}`]: { body: FRESH },
       [`PUT ${SETTINGS}`]: { status: 500 },
     })
@@ -181,5 +203,77 @@ describe('AdminTempoPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Could not save/)
+  })
+  // AC-27 (#31)
+  it('AC-27 with alert emails off, the notice says nothing will be sent and links to Alerts', async () => {
+    stubPage({ [SETTINGS]: { body: SUCCEEDED }, [ALERT_SETTINGS]: { body: ALERTS_OFF } })
+
+    renderWithProviders(<AdminTempoPage />)
+
+    const notice = await screen.findByText((_, element) => element?.tagName === 'P' && element.textContent === NOTICE)
+    const link = within(notice).getByRole('link', { name: 'Alerts' })
+    expect(link).toHaveAttribute('href', '/admin/alerts')
+    // Inside the Settings form, after the colour fieldset and before Save, as drawn.
+    const form = screen.getByRole('form', { name: 'Settings' })
+    expect(form).toContainElement(notice)
+    const fieldset = within(form).getByRole('group', { name: 'Email me when tomorrow is' })
+    const save = within(form).getByRole('button', { name: 'Save' })
+    expect(fieldset.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(notice.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  // AC-28 (#31)
+  it('AC-28 with alert emails on, there is no notice', async () => {
+    const calls = stubPage({ [SETTINGS]: { body: SUCCEEDED } })
+
+    renderWithProviders(<AdminTempoPage />)
+
+    await screen.findByText('OK')
+    await waitFor(() => expect(calls.some((call) => call.path === ALERT_SETTINGS)).toBe(true))
+    expect(screen.queryByText(/Alert emails are off/)).not.toBeInTheDocument()
+  })
+
+  // AC-29 (#31): still loading.
+  it('AC-29 while the alert settings are still loading, there is no notice', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const path = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+        if (path === ALERT_SETTINGS) {
+          return new Promise<Response>(() => {})
+        }
+
+        return new Response(JSON.stringify(SUCCEEDED), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+
+    renderWithProviders(<AdminTempoPage />)
+
+    await screen.findByText('OK')
+    expect(screen.queryByText(/Alert emails are off/)).not.toBeInTheDocument()
+  })
+
+  // AC-29 (#31): failed to load.
+  it('AC-29 after the alert settings fail to load, there is no notice', async () => {
+    const calls = stubPage({ [SETTINGS]: { body: SUCCEEDED }, [ALERT_SETTINGS]: { status: 500 } })
+
+    renderWithProviders(<AdminTempoPage />)
+
+    await screen.findByText('OK')
+    await waitFor(() => expect(calls.some((call) => call.path === ALERT_SETTINGS)).toBe(true))
+    expect(screen.queryByText(/Alert emails are off/)).not.toBeInTheDocument()
+  })
+
+  // AC-30 (#31): ordinary page text, not announced on every load.
+  it('AC-30 the notice is not a live region', async () => {
+    stubPage({ [SETTINGS]: { body: SUCCEEDED }, [ALERT_SETTINGS]: { body: ALERTS_OFF } })
+
+    renderWithProviders(<AdminTempoPage />)
+
+    const notice = await screen.findByText((_, element) => element?.tagName === 'P' && element.textContent === NOTICE)
+    expect(notice).not.toHaveAttribute('role')
+    expect(notice).not.toHaveAttribute('aria-live')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('form', { name: 'Settings' })).queryByRole('alert')).not.toBeInTheDocument()
   })
 })

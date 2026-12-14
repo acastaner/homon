@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { Link } from 'react-router'
+import { RefreshCw, TriangleAlert } from 'lucide-react'
 
 import {
   ALERT,
@@ -10,6 +11,9 @@ import {
   EMPTY_STATE,
   FIELDSET,
   LEGEND,
+  NOTICE,
+  NOTICE_ICON,
+  NOTICE_LINK,
   PANEL,
   ROW,
   ROW_CELLS,
@@ -18,6 +22,7 @@ import { AdminPageHeader } from '@/components/admin-page-header'
 import { AdminSection } from '@/components/admin-section'
 import { StatusChip } from '@/components/status-chip'
 import { TempoSwatch } from '@/components/tempo-swatch'
+import { useAlertSettings } from '@/lib/alerts'
 import { problemDetail } from '@/lib/api'
 import {
   TEMPO_COLOURS,
@@ -50,6 +55,8 @@ export function AdminTempoPage() {
   const settings = useTempoSettings()
   const saveSettings = useSaveTempoSettings()
   const fetchNow = useFetchTempoNow()
+  // Only for the "alert emails are off" notice (#31). Administrator-only, as this page is.
+  const alertSettings = useAlertSettings()
 
   const [isEnabled, setIsEnabled] = useState(false)
   const [alertColours, setAlertColours] = useState<TempoColour[]>([])
@@ -180,6 +187,24 @@ export function AdminTempoPage() {
             One email per announced day, sent to the Alerts recipients as soon as the colour is known.
           </p>
         </fieldset>
+        {/*
+          Only once the alert settings have answered with alert emails off (#31, OQ-6), whatever the
+          Tempo switch says: an administrator about to switch Tempo on learns before saving that no
+          email would go out. Nothing while loading or after a failed read, so it never flashes for a
+          household whose alert emails are on. Plain text, no live-region role (OQ-7).
+        */}
+        {alertSettings.data?.isEnabled === false ? (
+          <p className={NOTICE}>
+            <TriangleAlert aria-hidden="true" strokeWidth={2.25} className={NOTICE_ICON} />
+            <span>
+              Alert emails are off, so nothing will be sent. Turn them on under Admin →{' '}
+              <Link to="/admin/alerts" className={NOTICE_LINK}>
+                Alerts
+              </Link>
+              .
+            </span>
+          </p>
+        ) : null}
         {saveSettings.isError ? (
           <p role="alert" className={ALERT}>
             {problemDetail(saveSettings.error) ?? 'Could not save the Tempo settings. Try again.'}
