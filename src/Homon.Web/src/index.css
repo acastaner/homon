@@ -123,6 +123,40 @@ body {
 }
 
 /*
+ * The Tempo Day band's segment fills (#30; docs/design/tempo/tempo.html, `.seg`). Each colour's
+ * token mixed towards `surface` in oklch, at the artboard's exact proportions, so the band reads as
+ * a tint on the panel rather than a solid block and the Now tick (`text`) stays visible on every
+ * fill. Hand-written for the same reason as the row tints above: a Tailwind arbitrary value cannot
+ * carry a nested color-mix inside a repeating gradient legibly. Tokens only, no new hue (§3.33).
+ */
+.tempo-seg-blue {
+  background-color: color-mix(in oklch, var(--color-source-1) 55%, var(--color-surface));
+}
+
+.tempo-seg-white {
+  background-color: color-mix(in oklch, var(--color-text) 78%, var(--color-surface));
+}
+
+.tempo-seg-red {
+  background-color: color-mix(in oklch, var(--color-down) 60%, var(--color-surface));
+}
+
+.tempo-seg-unknown {
+  background-color: color-mix(in oklch, var(--color-unknown) 40%, var(--color-surface));
+}
+
+/* Not announced yet: a ring and the paused hatch's 135° rhythm, so it reads as "no colour yet"
+   rather than as a fourth colour. */
+.tempo-seg-not-announced {
+  box-shadow: inset 0 0 0 1.5px var(--color-line-strong);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 10px,
+    color-mix(in oklch, var(--color-line) 60%, transparent) 10px 12px
+  );
+}
+
+/*
  * Prose for the sanitiser's exact allow-listed tags (PageHtmlSanitizer.cs's AllowedTags: p,
  * h2-h4, strong, em, s, code, pre, blockquote, ul, ol, li, a, hr, br, img) — scoped to the
  * published page body and the TipTap editor's own content, never applied globally. No rule

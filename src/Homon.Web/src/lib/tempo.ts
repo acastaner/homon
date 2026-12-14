@@ -64,6 +64,22 @@ export async function fetchTempo(): Promise<Tempo | null> {
   return (await apiFetch<Tempo | undefined>('/tempo')) ?? null
 }
 
+/**
+ * The reader payload the dashboard's Tempo section draws (#30). The same cadence as `useWeather`:
+ * fifteen minutes, because tomorrow is announced once a day and the server polls on its own
+ * schedule, so anything shorter re-reads the same row; and on window focus, so a wall tablet woken
+ * after the announcement shows it at once. The admin page's save and Fetch now invalidate this key,
+ * and the banner's Refresh invalidates every query, so the dashboard follows both for free.
+ */
+export function useTempo() {
+  return useQuery({
+    queryKey: TEMPO_QUERY_KEY,
+    queryFn: fetchTempo,
+    refetchInterval: 15 * 60 * 1000,
+    refetchOnWindowFocus: true,
+  })
+}
+
 export function useTempoSettings() {
   return useQuery({
     queryKey: TEMPO_SETTINGS_QUERY_KEY,
@@ -116,4 +132,70 @@ export function formatParisStamp(iso: string, now: Date = new Date()): string {
 /** The year as Paris reads it: on New Year's Eve evening, UTC and Paris disagree. */
 function parisYear(value: Date): string {
   return new Intl.DateTimeFormat('en', { timeZone: 'Europe/Paris', year: 'numeric' }).format(value)
+}
+
+/** A Tempo colour, or one of the two marks for a tomorrow that has none yet. */
+export type TempoMark = TempoColour | 'notAnnounced' | 'unknown'
+
+/** What tomorrow's segment and swatch show: its colour once announced, else its state. */
+export function tomorrowMark(tomorrow: Tempo['tomorrow']): TempoMark {
+  return tomorrow.state === 'announced' && tomorrow.colour !== null
+    ? tomorrow.colour
+    : tomorrow.state === 'unknown'
+      ? 'unknown'
+      : 'notAnnounced'
+}
+
+/*
+ * The dashboard section's dates (#30, OQ-4). British English, deliberately not the reader's locale
+ * as formatParisStamp uses: these sit inside English sentences ("Monday 14 December 06:00 to
+ * Tuesday 06:00") whose order must not change with the browser, and the tests pin them. Always
+ * Europe/Paris and a 24-hour clock, because a Tempo day is cut at 06:00 Paris (§3.33). The browser
+ * only formats instants the server computed; it never adds hours to find a boundary.
+ */
+const PARIS_PARTS = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Paris',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** One Paris instant, taken apart: "Monday", "Mon", "14", "December", "Dec", "06:00". */
+export interface ParisMoment {
+  weekday: string
+  weekdayShort: string
+  day: string
+  month: string
+  monthShort: string
+  time: string
+}
+
+export function parisMoment(at: number | string): ParisMoment {
+  const parts = PARIS_PARTS.formatToParts(typeof at === 'string' ? Date.parse(at) : at)
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((candidate) => candidate.type === type)?.value ?? ''
+  const weekday = part('weekday')
+  const month = part('month')
+
+  return {
+    weekday,
+    weekdayShort: weekday.slice(0, 3),
+    day: part('day'),
+    month,
+    monthShort: month.slice(0, 3),
+    time: `${part('hour')}:${part('minute')}`,
+  }
+}
+
+/**
+ * "15 h 40 min" from a span in milliseconds: always hours, and minutes on two digits, so "0 h 40 min"
+ * in the last hour and "24 h 10 min" on the 25-hour October day read the same way (OQ-6). Callers
+ * pass whole minutes; anything negative reads as zero.
+ */
+export function formatCountdown(milliseconds: number): string {
+  const minutes = Math.max(0, Math.floor(milliseconds / 60_000))
+
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`
 }

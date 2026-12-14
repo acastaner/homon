@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { Link as RouterLink } from 'react-router'
 
 import { CollapsibleSection } from '@/components/collapsible-section'
+import { TempoSectionBody } from '@/components/tempo-day-band'
 import { Sparkline } from '@/components/sparkline'
 import { StatusChip } from '@/components/status-chip'
 import { ApiError } from '@/lib/api'
@@ -10,6 +11,7 @@ import { useCollapsedSections } from '@/lib/collapsed-sections'
 import { formatUptime } from '@/lib/format-uptime'
 import { useLinks } from '@/lib/links'
 import { usePublishedPages } from '@/lib/pages'
+import { useTempo } from '@/lib/tempo'
 import { orderSections, useSectionOrder } from '@/lib/section-order'
 import {
   dashboardSections,
@@ -128,6 +130,8 @@ interface SectionSlot {
   label: string
   /** Shown beside the heading while collapsed. Probe sections only. */
   summary?: string
+  /** Quiet text at the right of the header row. Tempo's "Paris time" only. */
+  meta?: string
   body: ReactNode
 }
 
@@ -352,6 +356,13 @@ export function DashboardPage() {
   const { data: links = [] } = useLinks({ refetchInterval: 5 * 60 * 1000, refetchOnWindowFocus: true })
   const { data: pages = [] } = usePublishedPages({ refetchInterval: 5 * 60 * 1000, refetchOnWindowFocus: true })
   const { data: weather, isError: isWeatherError, error: weatherError } = useWeather()
+  const tempo = useTempo()
+  // Present only with data in hand or on a 503 (spec OQ-3). Absent on 204 (the module is off), while
+  // the first answer is pending — a household not on Tempo must never see a section flash in and out
+  // on every load — and on any other error with nothing held, because a 500 or a dropped connection
+  // cannot say whether the module is on. With data held, a failed refetch keeps showing it.
+  const isTempoUnavailable = tempo.isError && tempo.error instanceof ApiError && tempo.error.status === 503
+  const showsTempo = (tempo.data !== undefined && tempo.data !== null) || (tempo.data === undefined && isTempoUnavailable)
 
   const { collapsed, toggle } = useCollapsedSections()
   const { order, swap, reset } = useSectionOrder()
@@ -374,9 +385,31 @@ export function DashboardPage() {
   const knownSectionIds =
     status.data === undefined
       ? null
-      : [...status.data.groups.map((group) => group.id), 'ungrouped', 'links', 'pages', 'weather']
+      : ['tempo', ...status.data.groups.map((group) => group.id), 'ungrouped', 'links', 'pages', 'weather']
 
   const slots: SectionSlot[] = [
+    // First in the natural order, as the Tempo artboard draws it above Services (spec OQ-1): a
+    // household switches it on to notice a Red day from across the room. Absent like Pages when
+    // there is nothing to show, which is why 'tempo' heads `knownSectionIds` above — a reader's
+    // collapse and order for it survive the module being switched off for a while.
+    ...(showsTempo
+      ? [
+          {
+            id: 'tempo',
+            headingId: 'tempo-heading',
+            heading: 'Tempo',
+            label: 'Tempo',
+            meta: 'Paris time',
+            body: (
+              <TempoSectionBody
+                tempo={tempo.data ?? null}
+                receivedAt={tempo.dataUpdatedAt}
+                onDayEnded={() => void tempo.refetch()}
+              />
+            ),
+          },
+        ]
+      : []),
     ...sections.map((section) => ({
       id: section.id,
       headingId: section.headingId,
@@ -514,6 +547,7 @@ export function DashboardPage() {
             collapsed={collapsed.has(slot.id)}
             onToggle={() => toggle(slot.id, knownSectionIds)}
             summary={slot.summary}
+            meta={slot.meta}
             arrange={
               isArranging
                 ? {
