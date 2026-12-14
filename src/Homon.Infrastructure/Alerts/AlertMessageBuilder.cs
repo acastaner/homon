@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Homon.Domain.Alerts;
+using Homon.Domain.Tempo;
 using Homon.Infrastructure.Email;
 
 namespace Homon.Infrastructure.Alerts;
@@ -13,9 +14,10 @@ namespace Homon.Infrastructure.Alerts;
 /// </summary>
 /// <remarks>
 /// Every interpolated value in the HTML goes through <see cref="WebUtility.HtmlEncode(string?)"/>.
-/// Times are UTC and written as such: no time-zone setting exists yet. Links use the public base
-/// URL, because the host a probe watches is something readers never see, so neither does the
-/// email.
+/// Times are UTC and written as such: no time-zone setting exists yet. The one exception is a
+/// Tempo email, in Paris time, because the tariff runs on that clock (docs/ARCHITECTURE.md §3.33).
+/// Links use the public base URL, because the host a probe watches is something readers never see,
+/// so neither does the email.
 /// </remarks>
 public static class AlertMessageBuilder
 {
@@ -76,6 +78,22 @@ public static class AlertMessageBuilder
                 AddLink(lines, $"{baseUrl}/admin/alerts");
                 break;
 
+            case AlertKind.Tempo:
+                // The colour is the row's Detail (#31, OQ-3); no "[Homon]" prefix, as the ticket
+                // words the subject (OQ-4).
+                var colour = notification.Detail ?? string.Empty;
+                subject = $"Tempo: tomorrow is {StripControl(colour)}";
+                lines.Add($"{colour}: {FormatTempoSpan(notification.TempoDay)}");
+
+                // Unlike the probe kinds, no link at all without a public base URL: a bare "/"
+                // would point nowhere.
+                if (baseUrl.Length > 0)
+                {
+                    AddLink(lines, $"{baseUrl}/");
+                }
+
+                break;
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(notification), notification.Kind, "Unknown alert kind.");
         }
@@ -119,6 +137,27 @@ public static class AlertMessageBuilder
 
     private static string FormatTime(DateTimeOffset when) =>
         when.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", Invariant);
+
+    /// <summary>
+    /// "Monday 14 December, 06:00 → Tuesday 06:00 (Paris time)". Both ends come from
+    /// <see cref="TempoCalendar.Span"/> read on Paris's clock, so they are computed rather than
+    /// written in, and stay right on the DST weekends. Invariant culture, so English names.
+    /// </summary>
+    private static string FormatTempoSpan(DateOnly? day)
+    {
+        if (day is not { } date)
+        {
+            throw new ArgumentException("A Tempo alert carries its Tempo day.", nameof(day));
+        }
+
+        var (start, end) = TempoCalendar.Span(date);
+        var from = TempoCalendar.ToParis(start);
+        var to = TempoCalendar.ToParis(end);
+
+        return string.Create(
+            Invariant,
+            $"{from.ToString("dddd d MMMM, HH:mm", Invariant)} → {to.ToString("dddd HH:mm", Invariant)} (Paris time)");
+    }
 
     private static string StripControl(string value) =>
         string.Concat(value.Where(c => !char.IsControl(c)));

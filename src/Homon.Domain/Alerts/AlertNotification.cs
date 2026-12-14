@@ -1,4 +1,5 @@
 using Homon.Domain.Monitoring;
+using Homon.Domain.Tempo;
 
 namespace Homon.Domain.Alerts;
 
@@ -28,12 +29,16 @@ public sealed class AlertNotification
     /// <summary>The probe's name at the event — a snapshot, so it survives the probe's deletion.</summary>
     public string ProbeName { get; set; } = string.Empty;
 
-    /// <summary>The probe's last detail line at the event.</summary>
+    /// <summary>
+    /// The probe's last detail line at the event. For a <see cref="AlertKind.Tempo"/> row, the
+    /// announced colour's name ("Red"): the message is built from the row alone, and Detail is not
+    /// exposed on the deliveries API, so it needs no column of its own (#31, OQ-3).
+    /// </summary>
     public string? Detail { get; set; }
 
     public DateTimeOffset OccurredAt { get; set; }
 
-    /// <summary>When the outage this alert belongs to began. Null for a test.</summary>
+    /// <summary>When the outage this alert belongs to began. Null for a test and a Tempo row.</summary>
     public DateTimeOffset? DownSince { get; set; }
 
     public AlertDeliveryState State { get; set; }
@@ -47,6 +52,13 @@ public sealed class AlertNotification
 
     /// <summary>Why the last attempt failed, or why the row was skipped. Never holds a secret.</summary>
     public string? LastError { get; set; }
+
+    /// <summary>
+    /// The date the announced Tempo day starts on, for a <see cref="AlertKind.Tempo"/> row; null
+    /// for every other kind. A unique index on (Kind, TempoDay), filtered to set values, is what
+    /// keeps a day to one email (docs/ARCHITECTURE.md §3.33).
+    /// </summary>
+    public DateOnly? TempoDay { get; set; }
 
     /// <summary>
     /// The outbox row for an outage change. <paramref name="downSinceBefore"/> is the probe's
@@ -82,6 +94,24 @@ public sealed class AlertNotification
             NextAttemptAt = at,
         };
     }
+
+    /// <summary>
+    /// The outbox row announcing that the Tempo day starting on <paramref name="day"/> will be
+    /// <paramref name="colour"/>. "Tempo" stands in the probe-name column, as §3.33 decided rather
+    /// than renaming the outbox's probe-centric columns.
+    /// </summary>
+    public static AlertNotification ForTempo(DateOnly day, TempoColour colour, DateTimeOffset at) => new()
+    {
+        Kind = AlertKind.Tempo,
+        ProbeId = null,
+        ProbeName = "Tempo",
+        Detail = colour.ToString(),
+        OccurredAt = at,
+        DownSince = null,
+        State = AlertDeliveryState.Pending,
+        NextAttemptAt = at,
+        TempoDay = day,
+    };
 
     private static string? Truncate(string? value, int maxLength) =>
         value is not null && value.Length > maxLength ? value[..maxLength] : value;

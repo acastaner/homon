@@ -189,6 +189,25 @@ export function parisMoment(at: number | string): ParisMoment {
   }
 }
 
+const TEMPO_DAY_PARTS = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'UTC',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+})
+
+/**
+ * "Monday 14 December" from a Tempo day's ISO date ("2026-12-14"), in the same British English as
+ * parisMoment (#31, OQ-5). Formatted in UTC from UTC midnight, so the date alone decides the result
+ * and no time-zone shift can move it to a neighbouring day.
+ */
+export function formatTempoDay(date: string): string {
+  const parts = TEMPO_DAY_PARTS.formatToParts(Date.parse(`${date}T00:00:00Z`))
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((candidate) => candidate.type === type)?.value ?? ''
+
+  return `${part('weekday')} ${part('day')} ${part('month')}`
+}
+
 /**
  * "15 h 40 min" from a span in milliseconds: always hours, and minutes on two digits, so "0 h 40 min"
  * in the last hour and "24 h 10 min" on the 25-hour October day read the same way (OQ-6). Callers

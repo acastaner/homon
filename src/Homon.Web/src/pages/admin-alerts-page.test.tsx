@@ -245,6 +245,41 @@ describe('AdminAlertsPage', () => {
     expect(within(history).getByText('5 alerts')).toBeInTheDocument()
   })
 
+  // AC-26 (#31)
+  it('a Tempo row shows a Tempo chip and the day where a probe name would be', async () => {
+    stubFetch({
+      [SETTINGS]: { body: DEFAULTS },
+      [DELIVERIES]: {
+        body: [
+          {
+            id: 9,
+            kind: 'tempo',
+            probeId: null,
+            probeName: 'Tempo',
+            occurredAt: '2026-12-13T09:45:00Z',
+            downSince: null,
+            state: 'skipped',
+            attempts: 0,
+            sentAt: null,
+            lastError: 'Alerts were switched off.',
+            tempoDay: '2026-12-14',
+          },
+        ],
+      },
+    })
+
+    renderWithProviders(<AdminAlertsPage />)
+
+    const history = await screen.findByRole('region', { name: 'Recent alerts' })
+    const row = within(await within(history).findByRole('list', { name: 'Alert deliveries' })).getByRole('listitem')
+
+    expect(within(row).getByText('Tempo')).toBeInTheDocument()
+    expect(within(row).getAllByText(/Tempo/)).toHaveLength(1)
+    expect(within(row).getByText('Monday 14 December')).toBeInTheDocument()
+    expect(within(row).queryByText('Test')).not.toBeInTheDocument()
+    expect(within(row).getByText('Skipped — Alerts were switched off.')).toBeInTheDocument()
+  })
+
   it('shows the empty-state text when nothing has been mailed', async () => {
     stubFetch({ [SETTINGS]: { body: DEFAULTS }, [DELIVERIES]: { body: [] } })
 

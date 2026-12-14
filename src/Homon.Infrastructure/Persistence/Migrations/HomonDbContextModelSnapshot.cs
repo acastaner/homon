@@ -18,7 +18,7 @@ namespace Homon.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -72,11 +72,19 @@ namespace Homon.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateOnly?>("TempoDay")
+                        .HasColumnType("date");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OccurredAt");
 
                     b.HasIndex("ProbeId");
+
+                    b.HasIndex("Kind", "TempoDay")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AlertNotifications_Kind_TempoDay")
+                        .HasFilter("\"TempoDay\" IS NOT NULL");
 
                     b.HasIndex("State", "NextAttemptAt");
 

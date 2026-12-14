@@ -1,8 +1,11 @@
+using Homon.Domain.Alerts;
 using Homon.Domain.Tempo;
 using Homon.Infrastructure.Persistence;
+using Homon.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Homon.Infrastructure.Tempo;
 
@@ -120,8 +123,12 @@ public sealed partial class TempoFetcher(
             failure = $"Season counts: {Reason(ex)}";
         }
 
+        // Joins the one save below, so the day row and its email are stored together or not at all.
+        QueueAlert(database, settings, days.Today, fetchedAt);
+        QueueAlert(database, settings, days.Tomorrow, fetchedAt);
+
         Record(settings, failure is null, failure, days.Today.Colour, days.Tomorrow.Colour);
-        await database.SaveChangesAsync(cancellationToken);
+        await SaveAsync(database, cancellationToken);
 
         return TempoFetchOutcome.Fetched;
     }
@@ -147,6 +154,70 @@ public sealed partial class TempoFetcher(
 
         row.Colour = colour;
         row.FetchedAt = fetchedAt;
+    }
+
+    /// <summary>
+    /// The fetch's one save. A unique violation on the Tempo alert index means the day's email is
+    /// already queued, by an earlier fetch or an overlapping one: the normal outcome of every fetch
+    /// after an Announcement (#31, OQ-2), so it is neither logged nor recorded as a failed fetch.
+    /// The failed save rolled everything back, so the Tempo alerts are detached and the rest (the
+    /// day rows and the last fetch) saved once more.
+    /// </summary>
+    /// <remarks>
+    /// Every Tempo alert entry is detached, not only the one that collided. A fetch can only hold
+    /// two when the provider's today and tomorrow have both not started and are both announced,
+    /// which cannot happen: tomorrow is announced late in the morning, after today began at 06:00.
+    /// <para>
+    /// Matched by constraint name, so a violation of anything else (the TempoDays key, say) still
+    /// fails the fetch as before, and the retry cannot loop: it saves once, with no Tempo alert left.
+    /// </para>
+    /// </remarks>
+    private static async Task SaveAsync(HomonDbContext database, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: AlertNotificationConfiguration.TempoDayIndexName,
+        })
+        {
+            foreach (var entry in database.ChangeTracker.Entries<AlertNotification>()
+                         .Where(e => e is { State: EntityState.Added, Entity.Kind: AlertKind.Tempo })
+                         .ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            await database.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Adds the Tempo alert for an announced day when its colour is among the Alert colours and the
+    /// day has not started yet at <paramref name="fetchedAt"/> (docs/ARCHITECTURE.md §3.33). Every
+    /// reported day is tested, not only the provider's tomorrow: before 06:00 Paris the provider's
+    /// today has not started either, so a Homon that was down all evening still warns in time
+    /// (#31, OQ-1).
+    /// </summary>
+    /// <remarks>
+    /// Added on every qualifying fetch, with no check for an existing row (#31, OQ-2): the unique
+    /// index is the one guard, and a check-then-add would leave two overlapping fetches free to both
+    /// add. A repeat is caught at the save.
+    /// </remarks>
+    private static void QueueAlert(
+        HomonDbContext database, TempoSettings settings, TempoDayReport report, DateTimeOffset fetchedAt)
+    {
+        if (report.Colour is not { } colour
+            || !settings.AlertColours.Contains(colour)
+            || fetchedAt >= TempoCalendar.Span(report.Date).Start)
+        {
+            return;
+        }
+
+        database.AlertNotifications.Add(AlertNotification.ForTempo(report.Date, colour, fetchedAt));
     }
 
     private void Record(TempoSettings settings, bool succeeded, string? detail, TempoColour? today, TempoColour? tomorrow)
