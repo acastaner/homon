@@ -1,4 +1,5 @@
 using Homon.Domain.Alerts;
+using Homon.Domain.Tempo;
 using Homon.Infrastructure.Alerts;
 
 namespace Homon.Api.Tests;
@@ -102,6 +103,76 @@ public class AlertMessageBuilderTests
         Assert.DoesNotContain("<script>", message.HtmlBody, StringComparison.Ordinal);
         Assert.Contains("&lt;script&gt;", message.HtmlBody, StringComparison.Ordinal);
         Assert.Contains("a &amp; b", message.HtmlBody, StringComparison.Ordinal);
+    }
+
+    // ---- Tempo (#31) -------------------------------------------------------------------------
+
+    private static AlertNotification TempoRow(DateOnly day, TempoColour colour) =>
+        AlertNotification.ForTempo(day, colour, new DateTimeOffset(2026, 12, 13, 9, 45, 0, TimeSpan.Zero));
+
+    // AC-20
+    [Theory]
+    [InlineData(TempoColour.Red, "Tempo: tomorrow is Red")]
+    [InlineData(TempoColour.White, "Tempo: tomorrow is White")]
+    [InlineData(TempoColour.Blue, "Tempo: tomorrow is Blue")]
+    public void AC20_the_Tempo_subject_names_the_colour_exactly(TempoColour colour, string expected) =>
+        Assert.Equal(expected, AlertMessageBuilder.Build(TempoRow(new DateOnly(2026, 12, 14), colour), Recipients, BaseUrl).Subject);
+
+    // AC-21
+    [Fact]
+    public void AC21_the_Tempo_text_gives_the_colour_the_day_and_its_span_in_Paris_time()
+    {
+        var message = AlertMessageBuilder.Build(TempoRow(new DateOnly(2026, 12, 14), TempoColour.Red), Recipients, BaseUrl);
+
+        Assert.Contains("Red: Monday 14 December, 06:00 → Tuesday 06:00 (Paris time)", message.TextBody, StringComparison.Ordinal);
+    }
+
+    // AC-22: the October change is in the night of the 24th to the 25th, the March one in the
+    // night of the 27th to the 28th, so both spans cross a change.
+    [Theory]
+    [InlineData(2026, 10, 24, "Saturday 24 October, 06:00 → Sunday 06:00 (Paris time)")]
+    [InlineData(2027, 3, 27, "Saturday 27 March, 06:00 → Sunday 06:00 (Paris time)")]
+    public void AC22_the_span_stays_in_Paris_time_across_both_DST_weekends(int year, int month, int day, string expected)
+    {
+        var message = AlertMessageBuilder.Build(TempoRow(new DateOnly(year, month, day), TempoColour.White), Recipients, BaseUrl);
+
+        Assert.Contains($"White: {expected}", message.TextBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("UTC", message.TextBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("04:00", message.TextBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("05:00", message.TextBody, StringComparison.Ordinal);
+    }
+
+    // AC-23
+    [Fact]
+    public void AC23_the_Tempo_email_links_the_dashboard_when_the_public_base_url_is_known()
+    {
+        var message = AlertMessageBuilder.Build(TempoRow(new DateOnly(2026, 12, 14), TempoColour.Red), Recipients, "https://homon.test/");
+
+        Assert.Contains("https://homon.test/", message.TextBody, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"https://homon.test/\">https://homon.test/</a>", message.HtmlBody, StringComparison.Ordinal);
+    }
+
+    // AC-23
+    [Fact]
+    public void AC23_the_Tempo_email_carries_no_link_without_a_public_base_url()
+    {
+        var message = AlertMessageBuilder.Build(TempoRow(new DateOnly(2026, 12, 14), TempoColour.Red), Recipients, string.Empty);
+
+        Assert.DoesNotContain("http", message.TextBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("<a ", message.HtmlBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("/", message.TextBody.Split('\n')[^1], StringComparison.Ordinal);
+    }
+
+    // AC-24
+    [Fact]
+    public void AC24_every_value_in_the_Tempo_html_is_encoded()
+    {
+        var message = AlertMessageBuilder.Build(
+            TempoRow(new DateOnly(2026, 12, 14), TempoColour.Red), Recipients, "https://homon.test/?a=1&b=2");
+
+        Assert.Contains("&amp;b=2", message.HtmlBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("&b", message.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("→", message.TextBody, StringComparison.Ordinal);
     }
 
     [Theory]

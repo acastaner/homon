@@ -69,6 +69,7 @@ const statusWithASharedProbe = {
   '/api/v1/links': { body: [] },
   '/api/v1/pages': { body: [] },
   '/api/v1/weather': { status: 204 },
+  '/api/v1/tempo': { status: 204 },
 }
 
 const twoLinks = {
@@ -121,6 +122,7 @@ function statusWithAMessageProbe(message: {
     '/api/v1/links': { body: [] },
     '/api/v1/pages': { body: [] },
     '/api/v1/weather': { status: 204 },
+    '/api/v1/tempo': { status: 204 },
   }
 }
 
@@ -191,6 +193,7 @@ describe('DashboardPage', () => {
       '/api/v1/status': { body: { totals: null, probes: [], groups: [], ungroupedProbeIds: [], generatedAt: '2026-01-01T00:00:00Z' } },
       '/api/v1/pages': { body: [] },
       '/api/v1/weather': { status: 204 },
+      '/api/v1/tempo': { status: 204 },
       ...twoLinks,
     })
     renderWithProviders(<DashboardPage />)
@@ -219,6 +222,7 @@ describe('DashboardPage', () => {
       '/api/v1/links': { body: [] },
       '/api/v1/pages': { body: [{ slug: 'welcome', title: 'Welcome' }] },
       '/api/v1/weather': { status: 204 },
+      '/api/v1/tempo': { status: 204 },
     })
     renderWithProviders(<DashboardPage />)
 
@@ -401,6 +405,7 @@ describe('DashboardPage', () => {
       '/api/v1/links': { body: [] },
       '/api/v1/pages': { body: [] },
       '/api/v1/weather': { status: 204 },
+      '/api/v1/tempo': { status: 204 },
     })
     renderWithProviders(<DashboardPage />)
 
@@ -437,10 +442,10 @@ describe('DashboardPage', () => {
     await user.click(screen.getByRole('button', { name: 'Move Weather up' }))
 
     expect(headingOrder()).toEqual(['Hosts', 'Storage', 'Weather', 'Links'])
-    // 'ungrouped' and 'pages' render nothing here, and they keep their own indices in storage —
+    // 'tempo' (the module answers 204), 'ungrouped' and 'pages' render nothing here, and they keep their own indices in storage —
     // a swap exchanges two ids and touches no others (lib/section-order.ts).
     expect(window.localStorage.getItem(SECTION_ORDER_STORAGE_KEY)).toBe(
-      '["group-hosts","group-storage","ungrouped","weather","pages","links"]',
+      '["tempo","group-hosts","group-storage","ungrouped","weather","pages","links"]',
     )
   })
 
@@ -601,6 +606,7 @@ describe('DashboardPage', () => {
       '/api/v1/links': { body: [] },
       '/api/v1/pages': { body: [] },
       '/api/v1/weather': { status: 204 },
+      '/api/v1/tempo': { status: 204 },
     })
 
     renderWithProviders(<DashboardPage />)

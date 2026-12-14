@@ -23,6 +23,19 @@ export const LEGEND = 'px-1 text-[12px] font-semibold uppercase tracking-[0.1em]
 export const ALERT = 'rounded-md border border-down/40 bg-down-bg px-3 py-2 text-[14px] font-medium text-down'
 
 /*
+ * A standing notice about something to fix elsewhere (first: Admin → Tempo's "Alert emails are
+ * off", #31), drawn as `.notice` in docs/design/tempo/tempo.html. Unstable-toned, not down-toned
+ * like ALERT: nothing failed, a setting just means less will happen. Body text stays `text` on the
+ * tinted fill so it holds contrast in both schemes; only the border and the icon carry the hue.
+ * Rendered with no live-region role: it is page state, not news, and must not be announced on
+ * every load. NOTICE_ICON and NOTICE_LINK are its leading icon and in-text link.
+ */
+export const NOTICE =
+  'flex items-start gap-2.5 rounded-md border border-unstable bg-unstable-bg px-3 py-2.5 text-[14px] text-text'
+export const NOTICE_ICON = 'mt-0.5 size-4 shrink-0 text-unstable'
+export const NOTICE_LINK = 'text-text underline decoration-line-strong underline-offset-[3px] hover:decoration-text'
+
+/*
  * Row actions are icon-only, 40px square — the floor `e2e/layout.spec.ts`'s "admin row-action
  * buttons are tappable" holds every admin button to, which is why they are not the 32px the
  * design canvas drew. Quiet at rest (no border) so five of them per row read as one control

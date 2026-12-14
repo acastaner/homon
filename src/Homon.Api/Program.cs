@@ -551,6 +551,7 @@ v1.MapReporterEndpoints();
 v1.MapMessageEndpoints();
 v1.MapApiKeyEndpoints();
 v1.MapWeatherEndpoints();
+v1.MapTempoEndpoints();
 // Alerts are cross-cutting (docs/MODULES.md), not one of the per-module rows — plan 026.
 v1.MapAlertEndpoints();
 //   v1.MapCalendarEndpoints();

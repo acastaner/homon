@@ -29,7 +29,7 @@ export interface AlertSettingsInput {
 }
 
 /** Mirrors the AlertKind enum in Homon.Domain/Alerts/AlertKind.cs. */
-export type AlertKindValue = 'down' | 'up' | 'test'
+export type AlertKindValue = 'down' | 'up' | 'test' | 'tempo'
 
 /** Mirrors the AlertDeliveryState enum in Homon.Domain/Alerts/AlertDeliveryState.cs. */
 export type AlertDeliveryStateValue = 'pending' | 'sent' | 'failed' | 'skipped'
@@ -46,6 +46,8 @@ export interface AlertDelivery {
   attempts: number
   sentAt: string | null
   lastError: string | null
+  /** The announced Tempo day's ISO date for a `tempo` row; null for every other kind. */
+  tempoDay: string | null
 }
 
 export const ALERT_SETTINGS_QUERY_KEY = ['alerts', 'settings'] as const

@@ -84,6 +84,45 @@ test.describe('colour contrast, weather page', () => {
 })
 
 /**
+ * The dashboard with the Tempo module on (factory job f003, OQ-10). The blocks above run with it off,
+ * so they never see the widget: the Red word in `down`, muted copy over the tinted band's panel and
+ * the footer's numbers. Switched off again in `afterEach`, after a failure too, because
+ * e2e/dashboard-groups.spec.ts asserts the exact heading list on `/` against the shared database.
+ */
+test.describe('colour contrast, Tempo on', () => {
+  test.beforeEach(async ({ request }) => {
+    await request.put('/api/v1/tempo/settings', { data: { isEnabled: true, alertColours: [] } })
+  })
+
+  test.afterEach(async ({ page, request }) => {
+    await request.put('/api/v1/tempo/settings', { data: { isEnabled: false, alertColours: [] } })
+    await page.evaluate(() => {
+      window.localStorage.removeItem('homon-theme')
+      delete document.documentElement.dataset.theme
+    })
+  })
+
+  test('the dashboard with Tempo has no color-contrast violations, dark scheme', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByRole('region', { name: 'Tempo' }).getByText('Today', { exact: true })).toBeVisible()
+
+    const results = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze()
+
+    expect(results.violations).toEqual([])
+  })
+
+  test('the dashboard with Tempo has no color-contrast violations, light scheme', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Switch to light theme' }).click()
+    await expect(page.getByRole('region', { name: 'Tempo' }).getByText('Today', { exact: true })).toBeVisible()
+
+    const results = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze()
+
+    expect(results.violations).toEqual([])
+  })
+})
+
+/**
  * The admin front door and the API keys page (plan 025): the home page puts status chips and
  * tinted rows beside muted descriptions, and the keys page puts a chip, a link and muted metadata
  * in every row — the admin pairs most likely to drift. The other admin routes share the same
@@ -102,6 +141,8 @@ test.describe('colour contrast, admin pages', () => {
     { path: '/admin', heading: 'Admin' },
     { path: '/admin/api-keys', heading: 'API keys' },
     { path: '/admin/alerts', heading: 'Alerts' },
+    // The Tempo swatches put Blue, White and Red marks beside muted copy (factory job f002, AC-56).
+    { path: '/admin/tempo', heading: 'Tempo' },
   ]) {
     test(`${route.path} has no color-contrast violations, dark scheme`, async ({ page }) => {
       await page.goto(route.path)

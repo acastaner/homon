@@ -18,7 +18,7 @@ namespace Homon.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -72,11 +72,19 @@ namespace Homon.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateOnly?>("TempoDay")
+                        .HasColumnType("date");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OccurredAt");
 
                     b.HasIndex("ProbeId");
+
+                    b.HasIndex("Kind", "TempoDay")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AlertNotifications_Kind_TempoDay")
+                        .HasFilter("\"TempoDay\" IS NOT NULL");
 
                     b.HasIndex("State", "NextAttemptAt");
 
@@ -480,6 +488,66 @@ namespace Homon.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Pages", (string)null);
+                });
+
+            modelBuilder.Entity("Homon.Domain.Tempo.TempoDay", b =>
+                {
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Colour")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("FetchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Date");
+
+                    b.ToTable("TempoDays", (string)null);
+                });
+
+            modelBuilder.Entity("Homon.Domain.Tempo.TempoSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("AlertColours")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("LastFetchAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastFetchDetail")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("LastFetchSucceeded")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LastFetchToday")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("LastFetchTomorrow")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TempoSettings", (string)null);
                 });
 
             modelBuilder.Entity("Homon.Domain.Weather.WeatherSettings", b =>

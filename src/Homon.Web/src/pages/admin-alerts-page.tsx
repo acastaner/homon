@@ -31,6 +31,7 @@ import {
   type AlertSettingsInput,
 } from '@/lib/alerts'
 import { problemDetail } from '@/lib/api'
+import { formatTempoDay } from '@/lib/tempo'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
 
 /*
@@ -179,7 +180,7 @@ export function AdminAlertsPage() {
             Send alert emails
           </label>
           <span className="text-[13px] text-muted">
-            When off, nothing is mailed; down and up events are still listed below as skipped.
+            When off, nothing is mailed; events are still listed below as skipped.
           </span>
         </div>
         <div className="flex flex-col gap-1">
@@ -311,7 +312,7 @@ export function AdminAlertsPage() {
       >
         {deliveries.isSuccess && rows.length === 0 ? (
           <p className={EMPTY_STATE}>
-            Nothing has been mailed yet. Down and up events appear here, and so does a test email.
+            Nothing has been mailed yet. Down and up events, Tempo announcements and test emails appear here.
           </p>
         ) : rows.length > 0 ? (
           <div className={PANEL}>
@@ -329,7 +330,7 @@ export function AdminAlertsPage() {
                       <EventChip delivery={delivery} />
                     </span>
                     <span className="col-start-1 row-start-1 min-w-0 truncate text-[15px] font-semibold lg:col-start-auto lg:row-start-auto">
-                      {delivery.probeName}
+                      {deliveryName(delivery)}
                     </span>
                     <span className="col-span-2 text-[13px] text-muted lg:col-span-1">
                       <Stamp iso={delivery.occurredAt} />
@@ -364,7 +365,21 @@ function EventChip({ delivery }: { delivery: AlertDelivery }) {
     return <StatusChip state="up" word="Back up" />
   }
 
+  // Neutral, as Test is: an announcement is news, not an outage, and the colour stays off this
+  // list (#31, OQ-5).
+  if (delivery.kind === 'tempo') {
+    return <StatusChip state="unknown" word="Tempo" />
+  }
+
   return <StatusChip state="unknown" word="Test" />
+}
+
+/**
+ * The name cell. A Tempo row's probe name is the placeholder "Tempo" (§3.33), which the chip
+ * already says, so the cell shows the announced day instead.
+ */
+function deliveryName(delivery: AlertDelivery): string {
+  return delivery.kind === 'tempo' && delivery.tempoDay ? formatTempoDay(delivery.tempoDay) : delivery.probeName
 }
 
 /** Always words, never colour alone: what became of the mail, and why when it did not go. */

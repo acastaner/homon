@@ -37,6 +37,7 @@ const statusWithASharedProbe = {
   '/api/v1/links': { body: [] },
   '/api/v1/pages': { body: [] },
   '/api/v1/weather': { status: 204 },
+  '/api/v1/tempo': { status: 204 },
 }
 
 afterEach(() => {

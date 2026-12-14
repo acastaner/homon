@@ -5,7 +5,7 @@ import { AdminHomePage } from '@/pages/admin-home-page'
 import { renderWithProviders } from '@/test/render'
 import { stubFetch } from '@/test/fetch'
 
-const SECTION_NAMES = ['Probes', 'Probe groups', 'Reporters', 'Alerts', 'Links', 'Pages', 'Weather', 'API keys']
+const SECTION_NAMES = ['Probes', 'Probe groups', 'Reporters', 'Alerts', 'Links', 'Pages', 'Weather', 'Tempo', 'API keys']
 
 const probe = {
   id: 'probe-1',
@@ -40,6 +40,7 @@ describe('AdminHomePage', () => {
       '/api/v1/alerts/settings': {
         body: { isEnabled: false, hasApiKey: false, fromAddress: '', fromName: 'Homon', recipients: [], updatedAt: null },
       },
+      '/api/v1/tempo/settings': { body: { isEnabled: false, alertColours: ['red', 'white'], lastFetch: null } },
     })
 
     renderWithProviders(<AdminHomePage />)
@@ -65,6 +66,7 @@ describe('AdminHomePage', () => {
       '/api/v1/weather/settings': { status: 500 },
       '/api/v1/api-keys': { status: 500 },
       '/api/v1/alerts/settings': { status: 500 },
+      '/api/v1/tempo/settings': { status: 500 },
     })
 
     renderWithProviders(<AdminHomePage />)
@@ -74,5 +76,32 @@ describe('AdminHomePage', () => {
     for (const name of SECTION_NAMES) {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     }
+  })
+
+  // AC-54: the way in to Tempo is the Content table's row after Weather (OQ-1), named plainly.
+  it('AC-54 links to /admin/tempo by the plain name Tempo, after Weather, with an On/Off summary', async () => {
+    stubFetch({
+      '/api/v1/probes': { body: [] },
+      '/api/v1/probe-groups': { body: [] },
+      '/api/v1/reporters': { body: [] },
+      '/api/v1/links': { body: [] },
+      '/api/v1/admin/pages': { body: [] },
+      '/api/v1/weather/settings': { status: 204 },
+      '/api/v1/api-keys': { body: [] },
+      '/api/v1/alerts/settings': { status: 500 },
+      '/api/v1/tempo/settings': { body: { isEnabled: true, alertColours: ['red'], lastFetch: null } },
+    })
+
+    renderWithProviders(<AdminHomePage />)
+
+    const content = screen.getByRole('region', { name: 'Content' })
+    const tempo = within(content).getByRole('link', { name: 'Tempo' })
+    expect(tempo).toHaveAttribute('href', '/admin/tempo')
+
+    const names = within(content)
+      .getAllByRole('link')
+      .map((link) => link.textContent)
+    expect(names.indexOf('Tempo')).toBe(names.indexOf('Weather') + 1)
+    expect(await within(content).findByText('On')).toBeInTheDocument()
   })
 })

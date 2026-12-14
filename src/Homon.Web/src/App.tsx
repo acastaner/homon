@@ -28,6 +28,7 @@ const AdminReportersPage = lazy(() =>
 const AdminApiKeysPage = lazy(() => import('@/pages/admin-api-keys-page').then((m) => ({ default: m.AdminApiKeysPage })))
 const AdminWeatherPage = lazy(() => import('@/pages/admin-weather-page').then((m) => ({ default: m.AdminWeatherPage })))
 const AdminAlertsPage = lazy(() => import('@/pages/admin-alerts-page').then((m) => ({ default: m.AdminAlertsPage })))
+const AdminTempoPage = lazy(() => import('@/pages/admin-tempo-page').then((m) => ({ default: m.AdminTempoPage })))
 
 /**
  * The route table. Everything lives under one `AppShell` (header, main, footer); the admin
@@ -69,6 +70,7 @@ export default function App() {
           <Route path="api-keys" element={<AdminApiKeysPage />} />
           <Route path="weather" element={<AdminWeatherPage />} />
           <Route path="alerts" element={<AdminAlertsPage />} />
+          <Route path="tempo" element={<AdminTempoPage />} />
         </Route>
         {/* An unknown path is the dashboard, not a 404: on a home dashboard there is nothing
             better to show, and a stale bookmark should land somewhere useful. */}

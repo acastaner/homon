@@ -275,7 +275,7 @@ internal static class AlertEndpoints
     private static AlertDeliveryResponse ToDeliveryResponse(AlertNotification row) =>
         new(
             row.Id, row.Kind, row.ProbeId, row.ProbeName, row.OccurredAt, row.DownSince,
-            row.State, row.Attempts, row.SentAt, row.LastError);
+            row.State, row.Attempts, row.SentAt, row.LastError, row.TempoDay);
 
     /// <param name="IsEnabled">Whether down and up events are mailed. A test email is sent either way.</param>
     /// <param name="ApiKey">
@@ -303,15 +303,19 @@ internal static class AlertEndpoints
         DateTimeOffset? UpdatedAt);
 
     /// <param name="Id">The outbox row id.</param>
-    /// <param name="Kind"><c>"down"</c>, <c>"up"</c> or <c>"test"</c>.</param>
+    /// <param name="Kind"><c>"down"</c>, <c>"up"</c>, <c>"test"</c> or <c>"tempo"</c>.</param>
     /// <param name="ProbeId">The probe concerned; null for a test or once the probe is deleted.</param>
-    /// <param name="ProbeName">The probe's name at the event.</param>
+    /// <param name="ProbeName">The probe's name at the event; <c>"Tempo"</c> for a Tempo announcement.</param>
     /// <param name="OccurredAt">When the event happened.</param>
     /// <param name="DownSince">When the outage began; for an up event this gives the downtime.</param>
     /// <param name="State"><c>"pending"</c>, <c>"sent"</c>, <c>"failed"</c> or <c>"skipped"</c>.</param>
     /// <param name="Attempts">Failed send attempts so far.</param>
     /// <param name="SentAt">When it was sent; null otherwise.</param>
     /// <param name="LastError">Why the last attempt failed, or why it was skipped. Never a secret.</param>
+    /// <param name="TempoDay">
+    /// For a <c>"tempo"</c> row, the date the announced Tempo day starts on (ISO date); null for
+    /// every other kind.
+    /// </param>
     public sealed record AlertDeliveryResponse(
         long Id,
         AlertKind Kind,
@@ -322,5 +326,6 @@ internal static class AlertEndpoints
         AlertDeliveryState State,
         int Attempts,
         DateTimeOffset? SentAt,
-        string? LastError);
+        string? LastError,
+        DateOnly? TempoDay);
 }
