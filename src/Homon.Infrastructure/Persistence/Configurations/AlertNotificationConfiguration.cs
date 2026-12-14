@@ -7,6 +7,13 @@ namespace Homon.Infrastructure.Persistence.Configurations;
 
 internal sealed class AlertNotificationConfiguration : IEntityTypeConfiguration<AlertNotification>
 {
+    /// <summary>
+    /// The unique index that keeps one Tempo email per Tempo day. Named, not left to EF's
+    /// convention, because <c>TempoFetcher</c> matches a unique violation by this name: a
+    /// violation of any other constraint must not be mistaken for "already queued".
+    /// </summary>
+    public const string TempoDayIndexName = "UX_AlertNotifications_Kind_TempoDay";
+
     public void Configure(EntityTypeBuilder<AlertNotification> builder)
     {
         builder.ToTable("AlertNotifications");
@@ -43,5 +50,14 @@ internal sealed class AlertNotificationConfiguration : IEntityTypeConfiguration<
 
         // The deliveries list (newest first) and the retention sweep.
         builder.HasIndex(n => n.OccurredAt);
+
+        // One Tempo email per Tempo day (docs/ARCHITECTURE.md §3.33). The database is the guard,
+        // not a check in code: a check-then-add would leave two overlapping fetches free to both
+        // add. Filtered to rows with a day, so Down, Up and Test rows (no day) are never compared.
+        // Kind is in the key so another day-carrying kind could later share the column.
+        builder.HasIndex(n => new { n.Kind, n.TempoDay })
+            .IsUnique()
+            .HasFilter("\"TempoDay\" IS NOT NULL")
+            .HasDatabaseName(TempoDayIndexName);
     }
 }

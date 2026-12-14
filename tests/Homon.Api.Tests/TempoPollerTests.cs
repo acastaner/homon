@@ -1,9 +1,11 @@
+using Homon.Domain.Alerts;
 using Homon.Domain.Tempo;
 using Homon.Infrastructure.Persistence;
 using Homon.Infrastructure.Tempo;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 
 namespace Homon.Api.Tests;
 
@@ -130,6 +132,69 @@ public class TempoPollerTests(ApiDatabaseFactory factory) : IClassFixture<ApiDat
 
         Assert.Equal(TempoFetchOutcome.ModuleOff, await fetcher.FetchAsync(CancellationToken.None));
         Assert.Equal(0, stub.DaysCalls);
+    }
+
+    // ---- The Tempo alert outbox (#31) ------------------------------------------------------
+
+    // AC-1, AC-2
+    [DatabaseFact]
+    public async Task AC1_AC2_a_Tempo_outbox_row_stores_its_kind_as_Tempo_and_carries_the_day_and_colour()
+    {
+        await SeedAsync(isEnabled: true);
+        var at = Utc(2026, 12, 13, 9, 45);
+
+        var row = AlertNotification.ForTempo(Dec14, TempoColour.Red, at);
+        Assert.Equal(AlertKind.Tempo, row.Kind);
+        Assert.Equal(Dec14, row.TempoDay);
+        Assert.Equal("Red", row.Detail);
+        Assert.Equal("Tempo", row.ProbeName);
+        Assert.Null(row.ProbeId);
+        Assert.Null(row.DownSince);
+        Assert.Equal(AlertDeliveryState.Pending, row.State);
+        Assert.Equal(at, row.OccurredAt);
+        Assert.Equal(at, row.NextAttemptAt);
+
+        using var scope = factory.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<HomonDbContext>();
+        database.AlertNotifications.Add(row);
+        await database.SaveChangesAsync();
+
+        var kind = await database.Database
+            .SqlQuery<string>($"SELECT \"Kind\" AS \"Value\" FROM \"AlertNotifications\" WHERE \"Id\" = {row.Id}")
+            .SingleAsync();
+        Assert.Equal("Tempo", kind);
+    }
+
+    // AC-3
+    [DatabaseFact]
+    public async Task AC3_the_database_refuses_a_second_Tempo_row_for_one_day_but_not_rows_without_a_day_or_for_other_days()
+    {
+        await SeedAsync(isEnabled: true);
+        var at = Utc(2026, 12, 13, 9, 45);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<HomonDbContext>();
+            database.AlertNotifications.AddRange(
+                AlertNotification.ForTempo(Dec14, TempoColour.Red, at),
+                AlertNotification.ForTempo(Dec14.AddDays(1), TempoColour.Red, at),
+                TestRow(at),
+                TestRow(at),
+                TestRow(at));
+            await database.SaveChangesAsync();
+        }
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<HomonDbContext>();
+            database.AlertNotifications.Add(AlertNotification.ForTempo(Dec14, TempoColour.White, at));
+
+            var ex = await Assert.ThrowsAsync<DbUpdateException>(() => database.SaveChangesAsync());
+            var postgres = Assert.IsType<PostgresException>(ex.InnerException);
+            Assert.Equal(PostgresErrorCodes.UniqueViolation, postgres.SqlState);
+        }
+
+        Assert.Equal(2, (await TempoAlertsAsync()).Count);
     }
 
     // ---- When the poller fetches ----------------------------------------------------------
@@ -368,23 +433,43 @@ public class TempoPollerTests(ApiDatabaseFactory factory) : IClassFixture<ApiDat
         return poller;
     }
 
-    /// <summary>Replaces every Tempo row: this class's database clone is shared by all its tests.</summary>
-    private async Task SeedAsync(bool isEnabled, DateTimeOffset? lastFetchAt = null, TempoDay[]? rows = null)
+    private static AlertNotification TestRow(DateTimeOffset at) => new()
+    {
+        Kind = AlertKind.Test,
+        ProbeName = "Test alert",
+        OccurredAt = at,
+        State = AlertDeliveryState.Pending,
+        NextAttemptAt = at,
+    };
+
+    /// <summary>
+    /// Replaces every Tempo row and every outbox row: this class's database clone is shared by all
+    /// its tests. <paramref name="alertColours"/> null keeps the defaults, Red and White.
+    /// </summary>
+    private async Task SeedAsync(
+        bool isEnabled, DateTimeOffset? lastFetchAt = null, TempoDay[]? rows = null, TempoColour[]? alertColours = null)
     {
         using var scope = factory.Services.CreateScope();
         var database = scope.ServiceProvider.GetRequiredService<HomonDbContext>();
 
         await database.TempoDays.ExecuteDeleteAsync();
         await database.TempoSettings.ExecuteDeleteAsync();
+        await database.AlertNotifications.ExecuteDeleteAsync();
 
-        database.TempoSettings.Add(new TempoSettings
+        var settings = new TempoSettings
         {
             IsEnabled = isEnabled,
             LastFetchAt = lastFetchAt,
             LastFetchSucceeded = lastFetchAt is not null,
             CreatedAt = Utc(2026, 1, 1, 0, 0),
             UpdatedAt = Utc(2026, 1, 1, 0, 0),
-        });
+        };
+        if (alertColours is not null)
+        {
+            settings.AlertColours = [.. alertColours];
+        }
+
+        database.TempoSettings.Add(settings);
         database.TempoDays.AddRange(rows ?? []);
 
         await database.SaveChangesAsync();
@@ -396,6 +481,18 @@ public class TempoPollerTests(ApiDatabaseFactory factory) : IClassFixture<ApiDat
         var database = scope.ServiceProvider.GetRequiredService<HomonDbContext>();
 
         return await database.TempoDays.AsNoTracking().OrderBy(d => d.Date).ToListAsync();
+    }
+
+    /// <summary>The Tempo rows in the alert outbox, oldest day first.</summary>
+    private async Task<List<AlertNotification>> TempoAlertsAsync()
+    {
+        using var scope = factory.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<HomonDbContext>();
+
+        return await database.AlertNotifications.AsNoTracking()
+            .Where(n => n.Kind == AlertKind.Tempo)
+            .OrderBy(n => n.TempoDay)
+            .ToListAsync();
     }
 
     private async Task<TempoSettings> SettingsAsync()
