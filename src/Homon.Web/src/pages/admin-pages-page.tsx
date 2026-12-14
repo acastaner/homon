@@ -66,7 +66,7 @@ export function AdminPagesPage() {
           New page
         </Link>
       </AdminPageHeader>
-      {orderedPages.length === 0 ? <p className={EMPTY_STATE}>No pages yet.</p> : null}
+      {orderedPages.length === 0 ? <p className={EMPTY_STATE}>No pages yet. Add one with New page, above.</p> : null}
       {published.length > 0 ? (
         <PageSection
           id="published"
@@ -214,7 +214,13 @@ function PageRow({
       {isConfirmingDelete ? (
         <ConfirmStrip
           id={confirmId}
-          question={`Delete ${page.title}?`}
+          // What is lost, said before it is (critique F39). No undo here, unlike Links: putting a
+          // page back needs its whole body, which this list does not hold.
+          question={
+            page.isPublished
+              ? `Delete ${page.title}? Readers lose /pages/${page.slug} at once and links to it stop working. This cannot be undone.`
+              : `Delete the draft ${page.title}? This cannot be undone.`
+          }
           confirmLabel={`Confirm delete ${page.title}`}
           cancelLabel={`Cancel delete ${page.title}`}
           onConfirm={() => deletePage.mutate(page.id, { onSuccess: onCancelDelete })}

@@ -97,6 +97,21 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * Keyboard focus (critique F21, WCAG 2.4.7): one ring for every focusable thing, drawn in the
+ * foreground token so it holds contrast in both schemes ("no accent hue exists", so not a blue
+ * ring). In `@layer base` rather than unlayered on purpose: an unlayered rule would beat every
+ * `outline-none` utility, and the few places that draw focus elsewhere (the Tempo switch's
+ * track, the slug field's wrapper) need that utility to win. The browser default it replaces
+ * was a different colour per engine and invisible on the dark surface in some.
+ */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
+  }
+}
+
 /* Numbers, times, schedules and the footer — not a Tailwind default, so every mono usage
    carries this explicitly rather than relying on a utility that does not exist. */
 .mono {

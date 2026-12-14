@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ProbeGroup } from '@/lib/probe-groups'
 import type { Probe } from '@/lib/probes'
-import { moveWithinSection, probeSections, probeTarget } from '@/lib/probe-sections'
+import { moveToPosition, moveWithinSection, probeSections, probeTarget } from '@/lib/probe-sections'
 
 function probe(id: string, overrides: Partial<Probe> = {}): Probe {
   return {
@@ -99,5 +99,23 @@ describe('probeTarget', () => {
 
     expect(probeTarget(http)).toBe('https://api.lan:8080/health')
     expect(probeTarget(probe('nas'))).toBe('nas.lan')
+  })
+})
+
+describe('moveToPosition', () => {
+  it('moves an id straight to the chosen place', () => {
+    expect(moveToPosition(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd'], 'd', 0)).toEqual(['d', 'a', 'b', 'c'])
+    expect(moveToPosition(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd'], 'a', 2)).toEqual(['b', 'c', 'a', 'd'])
+  })
+
+  it('leaves ids outside the section in their slots', () => {
+    // x and y belong to a group; only a, b and c are the section being reordered.
+    expect(moveToPosition(['a', 'x', 'b', 'y', 'c'], ['a', 'b', 'c'], 'c', 0)).toEqual(['c', 'x', 'a', 'y', 'b'])
+  })
+
+  it('returns null when nothing would change or the target is out of range', () => {
+    expect(moveToPosition(['a', 'b'], ['a', 'b'], 'a', 0)).toBeNull()
+    expect(moveToPosition(['a', 'b'], ['a', 'b'], 'a', 2)).toBeNull()
+    expect(moveToPosition(['a', 'b'], ['a', 'b'], 'z', 1)).toBeNull()
   })
 })

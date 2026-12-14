@@ -1,6 +1,6 @@
-import { ChevronLeft } from 'lucide-react'
 import { Link as RouterLink, useParams, useSearchParams } from 'react-router'
 
+import { BackToDashboard } from '@/components/back-link'
 import { LatencyChart } from '@/components/latency-chart'
 import { StatusChip } from '@/components/status-chip'
 import { ApiError } from '@/lib/api'
@@ -16,6 +16,7 @@ import {
   useProbeHistory,
 } from '@/lib/probe-detail'
 import { useProbe } from '@/lib/probes'
+import { readerDetail, readerFailureDetail } from '@/lib/reader-detail'
 import { useSession } from '@/lib/session'
 import { formatCheckedAt, messageChipWord, plotsLatency, PROBE_KIND_LABEL, type ProbeState } from '@/lib/status'
 import { pageTitle, useDocumentTitle } from '@/lib/use-document-title'
@@ -104,13 +105,13 @@ export function ProbePage() {
 
   const shows = plotsLatency(history.kind)
   const totalPolls = history.latency.reduce((sum, bucket) => sum + bucket.polls, 0)
+  // The same plain words the dashboard row uses (critique F5). No sparkline here, so an answering
+  // probe says "Responding" without a figure — the chart below carries the figures.
+  const detail = readerDetail(history)
 
   return (
     <>
-      <RouterLink to="/" className="inline-flex h-10 items-center gap-1 text-[13.5px] text-muted hover:text-text">
-        <ChevronLeft aria-hidden="true" className="size-4" />
-        Dashboard
-      </RouterLink>
+      <BackToDashboard />
 
       <div className="flex flex-col gap-2 border-b border-line-strong pb-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -121,11 +122,13 @@ export function ProbePage() {
             "uptime, 30 days" line: the suites match a node's direct text, and nesting would
             make no element's own text equal the whole string. */}
         <p className="mono text-[13px] text-muted sm:text-sm">
-          {formatUptime(history.uptimePercent)} uptime, 30 days · checked{' '}
+          {formatUptime(history.uptimePercent)} uptime, 30 days · last check{' '}
           {formatCheckedAt(history.lastCheckedAt, new Date())}
         </p>
-        {history.detail === null ? null : (
-          <p className={`text-[14px] ${detailClassName(history.state)}`}>{history.detail}</p>
+        {detail === null ? null : (
+          <p title={history.detail ?? undefined} className={`text-[14px] ${detailClassName(history.state)}`}>
+            {detail}
+          </p>
         )}
         {history.message?.body == null ? null : (
           // Unclamped here: the server caps a reader-visible body at 2000 characters.
@@ -167,7 +170,7 @@ export function ProbePage() {
           </div>
           <p className="mono text-[13px] text-muted">
             {formatUptime(history.rangeUptimePercent)} uptime over the last {PROBE_RANGE_LABEL[range]} ·{' '}
-            {totalPolls} polls
+            {totalPolls} {totalPolls === 1 ? 'check' : 'checks'}
           </p>
         </section>
       ) : null}
@@ -176,16 +179,20 @@ export function ProbePage() {
 
       <section aria-labelledby="probe-polls-heading" className="flex flex-col gap-3">
         <h2 id="probe-polls-heading" className={SECTION_LABEL}>
-          Recent polls
+          Recent checks
         </h2>
         {history.recentObservations.length === 0 ? (
           <div className={`${PANEL} border-dashed border-line-strong px-4 py-3.5`}>
-            <p className="text-[13.5px] text-muted">No polls yet.</p>
+            <p className="text-[13.5px] text-muted">No checks yet.</p>
           </div>
         ) : (
-          <div className={`${PANEL} overflow-x-auto`}>
-            <table aria-label="Recent polls" className="w-full border-collapse text-left">
-              <thead className={TABLE_HEAD}>
+          // The dashboard's fold (critique F15): a table from `lg` up, and below it the same
+          // <table> with each row folded into two lines — result chip and time, then latency and
+          // detail — instead of a table a phone had to scroll sideways. One markup, so the
+          // `getByRole('row')` queries keep working; see dashboard-page.tsx's FOLD_TABLE.
+          <div className={`${PANEL} overflow-hidden`}>
+            <table aria-label="Recent checks" className="w-full border-collapse text-left max-lg:block">
+              <thead className={`${TABLE_HEAD} max-lg:sr-only`}>
                 <tr className="border-b border-line">
                   <th scope="col" className={TH}>
                     When
@@ -203,23 +210,45 @@ export function ProbePage() {
                   </th>
                 </tr>
               </thead>
-              <tbody>
-                {history.recentObservations.map((poll) => (
-                  <tr key={poll.observedAt} className="border-b border-line last:border-b-0">
-                    <td className={`${TD} mono text-[13px] whitespace-nowrap text-muted`}>
-                      {formatObservedAt(poll.observedAt)}
-                    </td>
-                    <td className={`${TD} text-[14px] ${poll.succeeded ? 'text-muted' : 'font-medium text-down'}`}>
-                      {poll.succeeded ? 'OK' : 'Failed'}
-                    </td>
-                    {shows ? (
-                      <td className={`${TD} mono text-right text-[13px]`}>
-                        {poll.latencyMs === null ? '—' : formatLatency(poll.latencyMs)}
+              <tbody className="max-lg:block">
+                {history.recentObservations.map((poll) => {
+                  // A success needs no "HTTP 200" beside a Succeeded chip; a failure gets plain words.
+                  const pollDetail =
+                    poll.detail === null || (poll.succeeded && /^HTTP 2\d\d$/.test(poll.detail))
+                      ? null
+                      : poll.succeeded
+                        ? poll.detail
+                        : readerFailureDetail(poll.detail)
+
+                  return (
+                    <tr
+                      key={poll.observedAt}
+                      className="border-b border-line last:border-b-0 max-lg:grid max-lg:grid-cols-[auto_minmax(0,1fr)] max-lg:items-center max-lg:gap-x-3 max-lg:gap-y-1 max-lg:px-3.5 max-lg:py-3"
+                    >
+                      <td
+                        className={`${TD} mono text-[13px] whitespace-nowrap text-muted max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end max-lg:p-0 max-lg:text-[12.5px]`}
+                      >
+                        {formatObservedAt(poll.observedAt)}
                       </td>
-                    ) : null}
-                    <td className={`${TD} text-[14px] text-muted`}>{poll.detail ?? ''}</td>
-                  </tr>
-                ))}
+                      {/* The probe vocabulary's chip, not a bare "OK": glyph and word, the way
+                          every other result in Homon reads. */}
+                      <td className={`${TD} max-lg:col-start-1 max-lg:row-start-1 max-lg:p-0`}>
+                        <StatusChip state={poll.succeeded ? 'up' : 'down'} word={poll.succeeded ? 'Succeeded' : 'Failed'} />
+                      </td>
+                      {shows ? (
+                        <td className={`${TD} mono text-right text-[13px] max-lg:col-start-1 max-lg:row-start-2 max-lg:p-0 max-lg:text-left`}>
+                          {poll.latencyMs === null ? '—' : formatLatency(poll.latencyMs)}
+                        </td>
+                      ) : null}
+                      <td
+                        title={pollDetail === poll.detail ? undefined : (poll.detail ?? undefined)}
+                        className={`${TD} min-w-0 text-[14px] break-words text-muted max-lg:col-start-2 max-lg:row-start-2 max-lg:p-0 max-lg:text-[13.5px] ${shows ? '' : 'max-lg:col-span-2 max-lg:col-start-1'}`}
+                      >
+                        {pollDetail ?? ''}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

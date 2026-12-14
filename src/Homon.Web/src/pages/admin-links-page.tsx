@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ExternalLink, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
 
 import {
   ALERT,
@@ -15,10 +15,11 @@ import {
   ROW,
   ROW_CELLS,
 } from '@/components/admin-classes'
-import { AdminPageHeader, jumpToField } from '@/components/admin-page-header'
+import { AdminPageHeader } from '@/components/admin-page-header'
 import { AdminSection } from '@/components/admin-section'
 import { ConfirmStrip } from '@/components/confirm-strip'
 import { IconButton, MoveButtons } from '@/components/icon-button'
+import { PositionSelect } from '@/components/position-select'
 import { countOf } from '@/lib/admin-summary'
 import { problemDetail } from '@/lib/api'
 import {
@@ -30,16 +31,18 @@ import {
   type Link,
   type LinkFields,
 } from '@/lib/links'
+import { moveToPosition } from '@/lib/probe-sections'
+import { useCreateFormToggle } from '@/lib/use-create-form-toggle'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
 
 /*
  * One grid per row, so every row and the column head share this template or the columns stop
  * lining up — hence the fixed 176px action column (four 40px buttons and a divider) rather than
- * `auto`. Below `lg` a row folds, as the Probes page's does: position and title on the first line,
+ * `auto`. The first column is 40px because the position is a select there (critique F40). Below `lg` a row folds, as the Probes page's does: position and title on the first line,
  * address and description on the second, actions on the third.
  */
 const ROW_GRID =
-  'grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 lg:grid-cols-[28px_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_176px] lg:gap-x-3.5'
+  'grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 lg:grid-cols-[40px_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_176px] lg:gap-x-3.5'
 
 /**
  * The links admin page: the dashboard's link list in the order shown, each row with move / edit /
@@ -51,11 +54,46 @@ export function AdminLinksPage() {
 
   const links = useLinks()
   const reorderLinks = useReorderLinks()
+  const createLink = useCreateLink()
 
   const orderedLinks = links.data ?? []
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null)
+  // The last link deleted and where it stood, for Undo (critique F39). Cleared by the next
+  // action on the page; a reload forgets it, which the strip's wording does not promise against.
+  const [deleted, setDeleted] = useState<{ link: Link; index: number } | null>(null)
+  const create = useCreateFormToggle({
+    isEmpty: links.isSuccess && orderedLinks.length === 0,
+    firstFieldId: 'link-title',
+    buttonId: 'new-link-button',
+  })
+
+  function moveLinkTo(id: string, index: number) {
+    const ids = orderedLinks.map((link) => link.id)
+    const next = moveToPosition(ids, ids, id, index)
+
+    if (next !== null) {
+      reorderLinks.mutate(next)
+    }
+  }
+
+  /**
+   * Puts a deleted link back: a new link with the same fields, then moved to the place the old
+   * one held. It gets a new id; nothing outside Homon refers to a link's id, so nothing notices.
+   */
+  async function undoDelete() {
+    if (deleted === null) {
+      return
+    }
+
+    const { link, index } = deleted
+    setDeleted(null)
+    const created = await createLink.mutateAsync({ title: link.title, url: link.url, description: link.description ?? '' })
+    const next = orderedLinks.map((candidate) => candidate.id).filter((id) => id !== link.id)
+    next.splice(Math.min(index, next.length), 0, created.id)
+    reorderLinks.mutate(next)
+  }
 
   function moveLink(id: string, direction: -1 | 1) {
     const ids = orderedLinks.map((link) => link.id)
@@ -79,12 +117,26 @@ export function AdminLinksPage() {
         count={countOf(orderedLinks.length, 'link')}
       >
         {editingId === null ? (
-          <button type="button" onClick={() => jumpToField('link-title')} className={BUTTON_PRIMARY}>
+          <button id={create.buttonId} type="button" onClick={create.open} className={BUTTON_PRIMARY}>
             <Plus aria-hidden="true" size={16} strokeWidth={2.25} />
             New link
           </button>
         ) : null}
       </AdminPageHeader>
+      {deleted !== null ? (
+        <p role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-3.5 py-1.5 text-[14px]">
+          <span className="mr-auto">Deleted {deleted.link.title}.</span>
+          <button type="button" onClick={() => void undoDelete()} className={BUTTON_SECONDARY}>
+            <Undo2 aria-hidden="true" size={14} strokeWidth={2} />
+            Undo
+          </button>
+        </p>
+      ) : null}
+      {createLink.isError && !create.isOpen ? (
+        <p role="alert" className={ALERT}>
+          {problemDetail(createLink.error) ?? 'Could not put the link back. Add it again from New link.'}
+        </p>
+      ) : null}
       <AdminSection id="links" heading="On the dashboard" meta="Each opens in a new tab">
         {orderedLinks.length === 0 ? (
           <p className={EMPTY_STATE}>No links yet. Add one below.</p>
@@ -107,8 +159,12 @@ export function AdminLinksPage() {
                   isLast={index === orderedLinks.length - 1}
                   isEditing={editingId === link.id}
                   isConfirmingDelete={confirmingDeleteId === link.id}
+                  count={orderedLinks.length}
                   onMove={(direction) => moveLink(link.id, direction)}
+                  onMoveTo={(target) => moveLinkTo(link.id, target)}
+                  onDeleted={() => setDeleted({ link, index })}
                   onEdit={() => {
+                    setDeleted(null)
                     setConfirmingDeleteId(null)
                     setEditingId((current) => (current === link.id ? null : link.id))
                   }}
@@ -126,9 +182,12 @@ export function AdminLinksPage() {
       </AdminSection>
       {/*
         Not rendered while a row is being edited: LinkForm's inputs carry fixed ids, so two at once
-        would hand both "Title" labels to whichever input came first.
+        would hand both "Title" labels to whichever input came first. Folded unless the list is
+        empty or "New link" opened it (critique F27).
       */}
-      {editingId === null ? <LinkForm key="new-link" link={null} variant="card" onDoneEditing={() => undefined} /> : null}
+      {editingId === null && create.isOpen ? (
+        <LinkForm key="new-link" link={null} variant="card" onDoneEditing={create.close} />
+      ) : null}
     </>
   )
 }
@@ -140,7 +199,10 @@ function LinkRow({
   isLast,
   isEditing,
   isConfirmingDelete,
+  count,
   onMove,
+  onMoveTo,
+  onDeleted,
   onEdit,
   onDoneEditing,
   onAskDelete,
@@ -152,7 +214,10 @@ function LinkRow({
   isLast: boolean
   isEditing: boolean
   isConfirmingDelete: boolean
+  count: number
   onMove: (direction: -1 | 1) => void
+  onMoveTo: (index: number) => void
+  onDeleted: () => void
   onEdit: () => void
   onDoneEditing: () => void
   onAskDelete: () => void
@@ -165,8 +230,8 @@ function LinkRow({
   return (
     <li className={ROW}>
       <div className={`${ROW_GRID} ${ROW_CELLS} ${isEditing ? 'bg-bg' : ''}`}>
-        <span className="mono col-start-1 row-start-1 text-right text-[13px] text-muted lg:col-start-auto lg:row-start-auto">
-          {String(position).padStart(2, '0')}
+        <span className="col-start-1 row-start-1 flex justify-end lg:col-start-auto lg:row-start-auto">
+          <PositionSelect name={link.title} position={position} count={count} onMoveTo={onMoveTo} />
         </span>
         <span className="col-span-2 col-start-2 row-start-1 flex min-w-0 lg:col-span-1 lg:col-start-auto lg:row-start-auto">
           <a
@@ -223,10 +288,17 @@ function LinkRow({
       {isConfirmingDelete ? (
         <ConfirmStrip
           id={confirmId}
-          question={`Delete ${link.title}?`}
+          question={`Delete ${link.title}? It leaves the dashboard at once.`}
           confirmLabel={`Confirm delete ${link.title}`}
           cancelLabel={`Cancel delete ${link.title}`}
-          onConfirm={() => deleteLink.mutate(link.id, { onSuccess: onCancelDelete })}
+          onConfirm={() =>
+            deleteLink.mutate(link.id, {
+              onSuccess: () => {
+                onCancelDelete()
+                onDeleted()
+              },
+            })
+          }
           onCancel={onCancelDelete}
           isPending={deleteLink.isPending}
         />
@@ -290,13 +362,8 @@ function LinkForm({
       return
     }
 
-    createLink.mutate(trimmed, {
-      onSuccess: () => {
-        setTitle('')
-        setUrl('')
-        setDescription('')
-      },
-    })
+    // The new row is the confirmation; the form folds away (critique F27).
+    createLink.mutate(trimmed, { onSuccess: onDoneEditing })
   }
 
   return (
@@ -357,13 +424,10 @@ function LinkForm({
         <button type="submit" disabled={activeMutation.isPending} className={BUTTON_PRIMARY}>
           {isEditing ? 'Save changes' : 'Add link'}
         </button>
-        {isEditing ? (
-          <button type="button" onClick={onDoneEditing} className={BUTTON_SECONDARY}>
-            Cancel
-          </button>
-        ) : (
-          <span className="text-[13px] text-muted">Goes to the bottom of the list.</span>
-        )}
+        <button type="button" onClick={onDoneEditing} className={BUTTON_SECONDARY}>
+          Cancel
+        </button>
+        {isEditing ? null : <span className="text-[13px] text-muted">Goes to the bottom of the list.</span>}
       </p>
     </form>
   )

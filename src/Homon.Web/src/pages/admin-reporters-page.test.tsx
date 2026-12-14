@@ -52,7 +52,8 @@ describe('AdminReportersPage', () => {
 
     expect(screen.getByText('9H4KQ2VBMTR4WXYZ')).toBeInTheDocument()
     expect(screen.getByText('Succeeded')).toBeInTheDocument()
-    expect(screen.getByText(/No probe watches this reporter/)).toBeInTheDocument()
+    // Unwatched: the cell offers the step instead of describing it (critique F29).
+    expect(screen.getByRole('button', { name: 'Show on dashboard: clockmaster backup' })).toBeInTheDocument()
   })
 
   it('says so when a reporter declared no recurrence, because it can then never be overdue', async () => {
@@ -273,5 +274,41 @@ describe('AdminReportersPage', () => {
     renderWithProviders(<AdminReportersPage />)
 
     expect(await screen.findByText('Overdue')).toBeInTheDocument()
+  })
+
+  it('Show on dashboard adds a message probe watching that reporter', async () => {
+    const calls = stubFetch({ ...oneReporter, 'POST /api/v1/probes': { status: 201, body: {} } })
+    const user = userEvent.setup()
+
+    renderWithProviders(<AdminReportersPage />)
+
+    await user.click(await screen.findByRole('button', { name: 'Show on dashboard: clockmaster backup' }))
+
+    await waitFor(() =>
+      expect(calls.some((call) => call.path === '/api/v1/probes' && call.init?.method === 'POST')).toBe(true),
+    )
+    const post = calls.find((call) => call.path === '/api/v1/probes' && call.init?.method === 'POST')
+    expect(JSON.parse(String(post?.init?.body))).toMatchObject({
+      name: 'clockmaster backup',
+      host: '9H4KQ2VBMTR4WXYZ',
+      kind: 'message',
+      groupIds: [],
+    })
+  })
+
+  it('folds the add form while reporters exist, and links the reporting contract', async () => {
+    stubFetch(oneReporter)
+    const user = userEvent.setup()
+
+    renderWithProviders(<AdminReportersPage />)
+
+    await screen.findByText('9H4KQ2VBMTR4WXYZ')
+    expect(screen.queryByRole('form', { name: 'New reporter' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'API contract (OpenAPI)' })).toHaveAttribute('href', '/api/v1/openapi.json')
+    expect(screen.getByText('How a script reports in')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'New reporter' }))
+    expect(screen.getByRole('form', { name: 'New reporter' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveFocus()
   })
 })

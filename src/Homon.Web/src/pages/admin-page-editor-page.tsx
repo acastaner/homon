@@ -23,9 +23,12 @@ import { AdminPageHeader } from '@/components/admin-page-header'
 import { AdminSection } from '@/components/admin-section'
 import { IconButton } from '@/components/icon-button'
 import { Stamp } from '@/components/stamp'
+import { Switch } from '@/components/switch'
+import { UnsavedMarker } from '@/components/unsaved-marker'
 import { problemDetail } from '@/lib/api'
 import { useAdminPages, useCreatePage, usePage, useUpdatePage } from '@/lib/pages'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
+import { useUnsavedChangesGuard } from '@/lib/use-unsaved-changes-guard'
 
 /**
  * Turns a title into a slug suggestion: lower-case, non-alphanumeric runs collapsed to one
@@ -63,6 +66,12 @@ export function AdminPageEditorPage() {
   const [title, setTitle] = useState('')
   const [isPublished, setIsPublished] = useState(false)
   const [prefilled, setPrefilled] = useState(false)
+  // What is stored, in the form's own terms, to tell unsaved edits from saved ones (critique
+  // F31). `null` until there is something to compare against: the editor has not been created
+  // yet, or the page being edited has not loaded.
+  const [baseline, setBaseline] = useState<{ title: string; slug: string; isPublished: boolean; bodyHtml: string } | null>(
+    null,
+  )
 
   const editor = useEditor({
     extensions: [
@@ -75,12 +84,40 @@ export function AdminPageEditorPage() {
         role: 'textbox',
         'aria-label': 'Body',
         // The panel around it supplies the border; the editor only needs room to write in.
-        class: 'prose min-h-[420px] px-6 py-5 outline-none',
+        // The panel clips an outset ring, so the editor's focus ring sits inside it (critique F21).
+        class: 'prose min-h-[420px] px-6 py-5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text',
       },
     },
   })
 
   useDocumentTitle(pageTitle(isNew ? 'New page' : title || 'Edit page', 'Admin'))
+
+  // The body as the editor holds it now, re-read on every transaction so typing marks the page
+  // dirty. Compared as HTML against the baseline rather than tracked with a "changed" flag, so
+  // typing a word and deleting it again leaves the page clean.
+  // A destroyed editor has no schema and `getHTML()` throws (TipTap tears an instance down when
+  // `useEditor` replaces it), which blanked the whole page in the built SPA: read nothing then.
+  const bodyHtml = useEditorState({
+    editor,
+    selector: ({ editor: current }) => (current && !current.isDestroyed ? current.getHTML() : ''),
+  })
+  const isDirty =
+    baseline !== null &&
+    (title !== baseline.title ||
+      slug !== baseline.slug ||
+      isPublished !== baseline.isPublished ||
+      (bodyHtml ?? '') !== baseline.bodyHtml)
+  // Off while a save is in flight: the edits are on their way, and a navigation straight after
+  // Save (the e2e suite does exactly that) must not be asked about work that is being stored.
+  useUnsavedChangesGuard(isDirty && !mutation.isPending)
+
+  // A new page's baseline is the empty form, taken once the editor exists (an empty TipTap
+  // document is "<p></p>", not "").
+  useEffect(() => {
+    if (isNew && editor && !editor.isDestroyed && baseline === null) {
+      setBaseline({ title: '', slug: '', isPublished: false, bodyHtml: editor.getHTML() })
+    }
+  }, [isNew, editor, baseline])
 
   // Fills the form once the page being edited has loaded. Guarded by `prefilled` so a
   // background refetch (after a save) does not stomp on further edits.
@@ -94,8 +131,23 @@ export function AdminPageEditorPage() {
     setTitle(editingPage.data.title)
     setIsPublished(editingPage.data.isPublished)
     editor?.commands.setContent(editingPage.data.bodyHtml)
+    setBaseline({
+      title: editingPage.data.title,
+      slug: editingPage.data.slug,
+      isPublished: editingPage.data.isPublished,
+      // Read back from the editor, not the stored HTML: TipTap normalises what it is given, and
+      // comparing against the raw string would call an untouched page dirty.
+      bodyHtml: editor?.getHTML() ?? editingPage.data.bodyHtml,
+    })
     setPrefilled(true)
   }, [isNew, prefilled, editingPage.data, editor])
+
+  /** After a save: the form now matches what is stored, so that is the new baseline. */
+  function markSaved(saved: { title: string; slug: string; isPublished: boolean }) {
+    setTitle(saved.title)
+    setSlug(saved.slug)
+    setBaseline({ title: saved.title, slug: saved.slug, isPublished: saved.isPublished, bodyHtml: editor?.getHTML() ?? '' })
+  }
 
   function onTitleChange(value: string) {
     setTitle(value)
@@ -128,6 +180,7 @@ export function AdminPageEditorPage() {
         // content from it so a stripped element is visibly gone, not silently different.
         onSuccess: (created) => {
           editor.commands.setContent(created.bodyHtml)
+          markSaved(created)
           navigate(`/admin/pages/${created.id}`, { replace: true })
         },
       })
@@ -140,7 +193,12 @@ export function AdminPageEditorPage() {
 
     updatePage.mutate(
       { id, fields },
-      { onSuccess: (updated) => editor.commands.setContent(updated.bodyHtml) },
+      {
+        onSuccess: (updated) => {
+          editor.commands.setContent(updated.bodyHtml)
+          markSaved(updated)
+        },
+      },
     )
   }
 
@@ -166,8 +224,9 @@ export function AdminPageEditorPage() {
             <ExternalLink aria-hidden="true" size={14} strokeWidth={2} />
           </a>
         ) : null}
+        <UnsavedMarker isDirty={isDirty} />
         <button type="submit" disabled={mutation.isPending} className={BUTTON_PRIMARY}>
-          {isNew ? 'Create page' : 'Save changes'}
+          {isNew ? 'Add page' : 'Save changes'}
         </button>
       </AdminPageHeader>
       {mutation.isError ? (
@@ -175,6 +234,47 @@ export function AdminPageEditorPage() {
           {problemDetail(mutation.error) ?? 'Could not save the page. Try again.'}
         </p>
       ) : null}
+      {/*
+        Title and slug above the body, full width, rather than in the Settings aside (critique
+        F32): on a phone the aside wraps under a 420px editor, so a new page started with a scroll
+        past an empty body to find the field that names it.
+      */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-4">
+        <p className="flex flex-col gap-1">
+          <label htmlFor="page-title" className={FIELD_LABEL}>
+            Title
+          </label>
+          <input
+            id="page-title"
+            required
+            value={title}
+            onChange={(event) => onTitleChange(event.target.value)}
+            className={FIELD_INPUT}
+          />
+        </p>
+        <p className="flex flex-col gap-1">
+          <label htmlFor="page-slug" className={FIELD_LABEL}>
+            Slug
+          </label>
+          <span className="flex h-10 items-center rounded-md border border-line bg-bg focus-within:border-line-strong focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-text">
+            <span aria-hidden="true" className="mono pl-3 text-[13px] text-muted">
+              /pages/
+            </span>
+            <input
+              id="page-slug"
+              required
+              value={slug}
+              onChange={(event) => onSlugChange(event.target.value)}
+              className="mono h-full min-w-0 flex-1 bg-transparent pr-3 pl-0.5 text-[14px] text-text outline-none"
+            />
+          </span>
+          <span className="text-[13px] text-muted">
+            {isNew && !slugTouched
+              ? 'Follows the title until you change it. Lower-case letters, digits and hyphens.'
+              : 'Lower-case letters, digits and hyphens. Changing it breaks old bookmarks.'}
+          </span>
+        </p>
+      </div>
       {/*
         Wrapping columns rather than a breakpoint: the body wants about 560px and the settings
         about 300, so the aside drops under the body exactly when the two no longer fit, at any
@@ -192,50 +292,13 @@ export function AdminPageEditorPage() {
         <div className="flex-[1_1_300px]">
           <AdminSection id="page-settings" heading="Settings">
             <div className={`${PANEL} flex flex-col gap-4 p-4`}>
-              <p className="flex flex-col gap-1">
-                <label htmlFor="page-title" className={FIELD_LABEL}>
-                  Title
-                </label>
-                <input
-                  id="page-title"
-                  required
-                  value={title}
-                  onChange={(event) => onTitleChange(event.target.value)}
-                  className={FIELD_INPUT}
-                />
-              </p>
-              <p className="flex flex-col gap-1">
-                <label htmlFor="page-slug" className={FIELD_LABEL}>
-                  Slug
-                </label>
-                <span className="flex h-10 items-center rounded-md border border-line bg-bg focus-within:border-line-strong">
-                  <span aria-hidden="true" className="mono pl-3 text-[13px] text-muted">
-                    /pages/
-                  </span>
-                  <input
-                    id="page-slug"
-                    required
-                    value={slug}
-                    onChange={(event) => onSlugChange(event.target.value)}
-                    className="mono h-full min-w-0 flex-1 bg-transparent pr-3 pl-0.5 text-[14px] text-text outline-none"
-                  />
-                </span>
-                <span className="text-[13px] text-muted">
-                  Lower-case letters, digits and hyphens. Changing it breaks old bookmarks.
-                </span>
-              </p>
-              <p className="flex flex-col gap-1">
-                <label className="flex items-center gap-2 text-[14px] text-text">
-                  <input
-                    type="checkbox"
-                    checked={isPublished}
-                    onChange={(event) => setIsPublished(event.target.checked)}
-                    className="size-4 rounded border-line"
-                  />
-                  Published
-                </label>
-                <span className="text-[13px] text-muted">Readers can open it from the dashboard.</span>
-              </p>
+              <Switch
+                id="page-published"
+                checked={isPublished}
+                onChange={setIsPublished}
+                label="Published"
+                hint="Readers can open it from the dashboard."
+              />
               {savedPage ? (
                 <dl className="flex flex-col gap-1 border-t border-line pt-3 text-[13px]">
                   <div className="flex justify-between gap-3">

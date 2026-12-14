@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { ApiError, apiFetch } from '@/lib/api'
 import { STATUS_QUERY_KEY, type ProbeKind, type ProbeState, type StatusProbeMessage } from '@/lib/status'
+import { CLOCK } from '@/lib/format-clock'
 
 /** The three ranges the probe page offers; the server's table is `StatusEndpoints.ProbeHistoryRanges`. */
 export const PROBE_RANGES = ['24h', '7d', '30d'] as const
@@ -137,7 +138,6 @@ export function formatObservedAt(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
     month: 'short',
     day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
+    ...CLOCK,
   })
 }

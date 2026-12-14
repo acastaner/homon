@@ -187,6 +187,9 @@ describe('AdminTempoPage', () => {
 
     await screen.findByText(/No fetch yet/)
     expect(screen.getByRole('button', { name: 'Fetch now' })).toBeDisabled()
+    // Critique F35: and says why, tied to the button.
+    expect(screen.getByRole('button', { name: 'Fetch now' })).toHaveAccessibleDescription('Switch Tempo on and save to fetch.')
+    expect(screen.getByText(/Applies once Tempo is switched on\./)).toBeInTheDocument()
   })
 
   // AC-53

@@ -5,6 +5,7 @@ import { Ban, Clock, Plus } from 'lucide-react'
 import {
   ALERT,
   BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
   CARD_FORM,
   COLUMN_HEAD,
   EMPTY_STATE,
@@ -15,11 +16,12 @@ import {
   ROW_CELLS,
   ROW_TINT,
 } from '@/components/admin-classes'
-import { AdminPageHeader, jumpToField } from '@/components/admin-page-header'
+import { AdminPageHeader } from '@/components/admin-page-header'
 import { AdminSection } from '@/components/admin-section'
 import { ConfirmStrip } from '@/components/confirm-strip'
 import { IconButton } from '@/components/icon-button'
 import { KeyReveal } from '@/components/key-reveal'
+import { ReportingHelp } from '@/components/reporting-help'
 import { Stamp } from '@/components/stamp'
 import { StatusChip } from '@/components/status-chip'
 import { summariseApiKeys } from '@/lib/admin-summary'
@@ -33,6 +35,7 @@ import {
   type ApiKeyScope,
 } from '@/lib/api-keys'
 import { formatStamp } from '@/lib/format-stamp'
+import { useCreateFormToggle } from '@/lib/use-create-form-toggle'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
 
 const EMPTY_FIELDS: ApiKeyFields = { name: '', scope: 'read', expiresAt: '' }
@@ -70,6 +73,11 @@ export function AdminApiKeysPage() {
   const rows = apiKeys.data ?? []
   const scriptKeys = rows.filter((key) => key.reporterName === null)
   const reporterKeys = rows.filter((key) => key.reporterName !== null)
+  const create = useCreateFormToggle({
+    isEmpty: apiKeys.isSuccess && rows.length === 0,
+    firstFieldId: 'api-key-name',
+    buttonId: 'new-api-key-button',
+  })
 
   return (
     <>
@@ -78,17 +86,18 @@ export function AdminApiKeysPage() {
         description={
           <>
             A key lets a script read the API; a read-and-write key may also file reports. Keys never administer
-            anything. A fresh install can still mint its first key with{' '}
+            anything. A fresh install can still create its first key with{' '}
             <code className="mono rounded bg-surface px-1.5 py-0.5">create-api-key</code>, before anyone can sign in.
           </>
         }
         count={summariseApiKeys(rows).text}
       >
-        <button type="button" onClick={() => jumpToField('api-key-name')} className={BUTTON_PRIMARY}>
+        <button id={create.buttonId} type="button" onClick={create.open} className={BUTTON_PRIMARY}>
           <Plus aria-hidden="true" size={16} strokeWidth={2.25} />
           New key
         </button>
       </AdminPageHeader>
+      <ReportingHelp />
       {revealed !== null ? (
         <KeyReveal inputId="revealed-api-key" name={revealed.name} token={revealed.token} onDone={() => setRevealed(null)} />
       ) : null}
@@ -97,12 +106,17 @@ export function AdminApiKeysPage() {
           {problemDetail(revokeApiKey.error) ?? 'Could not revoke the key. Try again.'}
         </p>
       ) : null}
-      {rows.length === 0 ? <p className={EMPTY_STATE}>No API keys yet. Mint one below.</p> : null}
+      {/* Under a section heading like a filled page's (critique F41), not floating under the header. */}
+      {apiKeys.isSuccess && rows.length === 0 ? (
+        <AdminSection id="no-keys" heading="Keys">
+          <p className={EMPTY_STATE}>No API keys yet. Add one below.</p>
+        </AdminSection>
+      ) : null}
       {scriptKeys.length > 0 ? (
         <KeySection
           id="script-keys"
           heading="Script keys"
-          meta="Minted and revoked here"
+          meta="Added and revoked here"
           keys={scriptKeys}
           confirmingRevokeId={confirmingRevokeId}
           isRevoking={revokeApiKey.isPending}
@@ -130,14 +144,22 @@ export function AdminApiKeysPage() {
           }}
         />
       ) : null}
-      <ApiKeyForm
-        fields={fields}
-        onFieldsChange={setFields}
-        onCreated={(name, token) => {
-          setRevealed({ name, token })
-          setFields(EMPTY_FIELDS)
-        }}
-      />
+      {/* Folded unless there are no keys or "New key" opened it (critique F27). */}
+      {create.isOpen ? (
+        <ApiKeyForm
+          fields={fields}
+          onFieldsChange={setFields}
+          onCreated={(name, token) => {
+            setRevealed({ name, token })
+            setFields(EMPTY_FIELDS)
+            create.close()
+          }}
+          onCancel={() => {
+            setFields(EMPTY_FIELDS)
+            create.close()
+          }}
+        />
+      ) : null}
     </>
   )
 }
@@ -304,10 +326,12 @@ function ApiKeyForm({
   fields,
   onFieldsChange,
   onCreated,
+  onCancel,
 }: {
   fields: ApiKeyFields
   onFieldsChange: (fields: ApiKeyFields) => void
   onCreated: (name: string, token: string) => void
+  onCancel: () => void
 }) {
   const createApiKey = useCreateApiKey()
 
@@ -371,12 +395,15 @@ function ApiKeyForm({
       </div>
       {createApiKey.isError ? (
         <p role="alert" className={ALERT}>
-          {problemDetail(createApiKey.error) ?? 'Could not mint the key. Try again.'}
+          {problemDetail(createApiKey.error) ?? 'Could not add the key. Try again.'}
         </p>
       ) : null}
       <p className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={createApiKey.isPending} className={BUTTON_PRIMARY}>
-          Create key
+          Add key
+        </button>
+        <button type="button" onClick={onCancel} className={BUTTON_SECONDARY}>
+          Cancel
         </button>
         <span className="text-[13px] text-muted">
           Leave Expires empty for a key that does not expire. The key is shown once, at the top of this page.

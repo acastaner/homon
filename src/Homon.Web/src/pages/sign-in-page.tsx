@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 
 import { problemDetail } from '@/lib/api'
 import { useSignIn } from '@/lib/session'
@@ -34,6 +34,16 @@ export function SignInPage() {
       <h1 className="border-b border-line-strong pb-4 text-[22px] font-semibold -tracking-[0.01em] sm:text-[26px]">
         Sign in
       </h1>
+      {/* For the reader who tapped Admin by accident (critique F10): this form is not a step they
+          missed, and nothing on the dashboard is behind it. */}
+      <p className="max-w-prose text-[14.5px] text-muted">
+        Only the person who looks after Homon signs in here, to change what it shows. Everything else is on
+        the{' '}
+        <Link to="/" className="text-text underline decoration-line-strong underline-offset-[3px] hover:decoration-text">
+          Dashboard
+        </Link>
+        , with no sign-in needed.
+      </p>
       <form
         onSubmit={onSubmit}
         aria-labelledby="sign-in-heading"
@@ -54,7 +64,7 @@ export function SignInPage() {
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            className="h-10 rounded-md border border-line bg-bg px-3 text-[14px] text-text outline-none focus:border-line-strong"
+            className="h-10 rounded-md border border-line bg-bg px-3 text-[14px] text-text focus:border-line-strong"
           />
         </p>
         <p className="flex flex-col gap-1">
@@ -69,7 +79,7 @@ export function SignInPage() {
             required
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            className="h-10 rounded-md border border-line bg-bg px-3 text-[14px] text-text outline-none focus:border-line-strong"
+            className="h-10 rounded-md border border-line bg-bg px-3 text-[14px] text-text focus:border-line-strong"
           />
         </p>
         <p>
@@ -78,7 +88,7 @@ export function SignInPage() {
               type="checkbox"
               checked={keepSignedIn}
               onChange={(event) => setKeepSignedIn(event.target.checked)}
-              className="size-4 rounded border-line"
+              className="size-4 shrink-0 cursor-pointer accent-text"
             />
             Keep me signed in
           </label>

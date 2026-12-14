@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
 
+import { BackToDashboard } from '@/components/back-link'
 import { ApiError } from '@/lib/api'
 import { pageTitle, useDocumentTitle } from '@/lib/use-document-title'
 import {
@@ -10,6 +11,8 @@ import {
   WEATHER_WARNING_SEVERITY_WORD,
   formatForecastDay,
   precipitationUnit,
+  formatHighLow,
+  HIGH_LOW_LABEL,
   unitSymbol,
   warningSentence,
   weatherConditionIcon,
@@ -23,6 +26,7 @@ import {
   type WeatherWarning,
   type WeatherWarningSeverity,
 } from '@/lib/weather'
+import { formatClock } from '@/lib/format-clock'
 
 // The plan-012 visual patterns, copied rather than imported — the design pass sanctioned this
 // duplication for a shared *visual* pattern that is not yet a shared component (Slice E:
@@ -53,6 +57,7 @@ export function WeatherPage() {
   if (weather === null) {
     return (
       <>
+        <BackToDashboard />
         <h1 className={PAGE_H1}>Weather</h1>
         <div className={`${PANEL} border-dashed border-line-strong px-4 py-3.5`}>
           <p className="text-[13.5px] text-muted">
@@ -72,6 +77,7 @@ export function WeatherPage() {
   if (isError && error instanceof ApiError && error.status === 503) {
     return (
       <>
+        <BackToDashboard />
         <h1 className={PAGE_H1}>Weather</h1>
         <div className={`${PANEL} px-4 py-3.5`}>
           <p className="text-[13.5px] text-muted">Weather is temporarily unavailable.</p>
@@ -93,6 +99,7 @@ function LoadedWeather({ weather }: { weather: Weather }) {
 
   return (
     <>
+      <BackToDashboard />
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line-strong pb-4">
         {/* The place stays out of the h1: it is household data, and the e2e specs match the
             heading's whole accessible name. Same reasoning as the dashboard's section label. */}
@@ -109,7 +116,7 @@ function LoadedWeather({ weather }: { weather: Weather }) {
       <DailySection days={weather.forecast} warnings={weather.warnings} units={units} />
 
       <p className="text-[12.5px] text-muted">
-        Forecast fetched {new Date(weather.fetchedAt).toLocaleTimeString(undefined, { timeStyle: 'short' })}
+        Forecast fetched {formatClock(weather.fetchedAt)}
         {weather.stale ? ' — a refresh failed, so this may be out of date' : ''} · Weather data by{' '}
         <a
           href="https://open-meteo.com/"
@@ -185,15 +192,14 @@ function TodaySection({ weather }: { weather: Weather }) {
                 {Math.round(current.temperature)}
                 {unitSymbol(units)}
               </span>
-              <span className="mono text-[17px] leading-none font-medium text-muted sm:text-[20px]">
-                {Math.round(today.high)}° / {Math.round(today.low)}°
+              {/* One high/low format, labelled once (critique F12): the line below no longer
+                  repeats the same two figures as "high …, low …". */}
+              <span title={HIGH_LOW_LABEL} className="mono text-[17px] leading-none font-medium text-muted sm:text-[20px]">
+                <span className="sr-only">{HIGH_LOW_LABEL}: </span>
+                {formatHighLow(today.high, today.low)}
               </span>
             </p>
-            <p className="text-[14px] text-muted sm:text-[15px]">
-              {WEATHER_CONDITION_LABEL[current.condition]} · high {Math.round(today.high)}
-              {unitSymbol(units)}, low {Math.round(today.low)}
-              {unitSymbol(units)}
-            </p>
+            <p className="text-[14px] text-muted sm:text-[15px]">{WEATHER_CONDITION_LABEL[current.condition]}</p>
           </div>
         </div>
         <dl className="grid grid-cols-2 sm:grid-cols-4">
@@ -370,7 +376,7 @@ function DailySection({
                   Condition
                 </th>
                 <th scope="col" className={`w-[104px] ${TH} text-right`}>
-                  High / low
+                  {HIGH_LOW_LABEL}
                 </th>
                 {/* Phone drops Rain, Wind and Sunrise / sunset; see plan 020, D13. */}
                 <th scope="col" className={`hidden w-[88px] sm:table-cell ${TH} text-right`}>
@@ -406,7 +412,7 @@ function DailySection({
                       </span>
                     </td>
                     <td className={`mono ${TD} text-right text-[14px]`}>
-                      {Math.round(day.high)}° / {Math.round(day.low)}°
+                      {formatHighLow(day.high, day.low)}
                     </td>
                     <td className={`mono hidden sm:table-cell ${TD} text-right text-[14px] ${severityText(rainSeverity)}`}>
                       {day.precipitationSum == null

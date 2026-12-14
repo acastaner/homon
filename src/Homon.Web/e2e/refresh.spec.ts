@@ -14,7 +14,7 @@ test.describe('refresh', () => {
   test('the dashboard shows its age', async ({ page }) => {
     await page.goto('/')
 
-    await expect(page.getByText(/refreshed \d+ s ago/)).toBeVisible()
+    await expect(page.getByText(/refreshed (just now|\d+ s ago)/)).toBeVisible()
   })
 
   test('the Refresh button is there and is tappable', async ({ page }) => {

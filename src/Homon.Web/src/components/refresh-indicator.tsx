@@ -15,7 +15,7 @@ export function RefreshIndicator() {
   const queryClient = useQueryClient()
 
   // Re-read the wall clock every second so the text counts up between polls; without it the
-  // banner would freeze at "refreshed 0 s ago" for the whole 30 s.
+  // banner would freeze at "refreshed just now" for the whole 30 s.
   //
   // The interval lives in THIS leaf component, not in AppShell, on purpose: a state update in
   // AppShell re-renders its <Outlet /> — the entire dashboard — once a second.

@@ -102,7 +102,7 @@ describe('ProbePage', () => {
     expect(screen.getByText(/99\.50% uptime, 30 days/)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Latency over the last 24 hours/ })).toBeInTheDocument()
 
-    const table = screen.getByRole('table', { name: 'Recent polls' })
+    const table = screen.getByRole('table', { name: 'Recent checks' })
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows).toHaveLength(3)
     expect(rows.some((row) => /Failed/.test(row.textContent ?? '') && /Timed out/.test(row.textContent ?? ''))).toBe(true)
@@ -131,7 +131,7 @@ describe('ProbePage', () => {
     renderPage()
 
     const configuration = await screen.findByRole('heading', { name: 'Configuration' })
-    const polls = screen.getByRole('heading', { name: 'Recent polls' })
+    const polls = screen.getByRole('heading', { name: 'Recent checks' })
     expect(configuration.compareDocumentPosition(polls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 

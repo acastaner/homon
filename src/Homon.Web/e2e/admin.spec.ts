@@ -11,6 +11,10 @@ test('an administrator sees the admin home and can reach every section', async (
   await page.goto('/admin')
 
   await expect(page.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible()
+  // The banner says "Signed in" without the address (critique F20): it is on the household's
+  // screens too. Exact, so it cannot match a longer sentence elsewhere on the page.
+  await expect(page.getByText('Signed in', { exact: true })).toBeVisible()
+  // The address moved to the admin home, which only the administrator sees.
   await expect(page.getByText(`Signed in as ${ADMIN_EMAIL}`)).toBeVisible()
 
   const sections = page.getByRole('navigation', { name: 'Admin sections' })
@@ -53,8 +57,11 @@ test.describe('the HTTP probe form (plan 003)', () => {
   }) => {
     await page.goto('/admin/probes')
 
-    await page.getByLabel('Name').fill(probeName)
-    await page.getByLabel('Host').fill('api-e2e.invalid')
+    // The add form is folded while other probes exist (critique F27); New probe opens it, and
+    // only focuses it when the list is empty and it is open already.
+    await page.getByRole('button', { name: 'New probe' }).click()
+    await page.getByLabel('Name', { exact: true }).fill(probeName)
+    await page.getByLabel('Host name or IP address').fill('api-e2e.invalid')
     await page.getByRole('combobox', { name: 'Kind' }).selectOption('http')
     await page.getByLabel('Path').fill('api/health')
 
@@ -68,12 +75,20 @@ test.describe('the HTTP probe form (plan 003)', () => {
     const row = page.getByRole('listitem').filter({ hasText: probeName })
     await expect(row).toBeVisible()
 
+    // On a phone Pause and Poll now sit behind the row's "More" (critique F22); on a desktop they
+    // are on the row itself and More is hidden.
+    const more = row.getByRole('button', { name: `More actions for ${probeName}` })
+
+    if (await more.isVisible()) {
+      await more.click()
+    }
+
     await row.getByRole('button', { name: `Pause ${probeName}` }).click()
     await expect(row.getByRole('button', { name: `Unpause ${probeName}` })).toBeVisible()
     // Plan 027: a paused probe is never polled, so its "Poll now" is off. Only the disabled state
     // is checked here — pressing it on a live probe would poll for real, and the gate must make no
     // outbound request; the poll path itself is ProbePollEndpointTests'.
-    await expect(row.getByRole('button', { name: `Poll ${probeName} now` })).toBeDisabled()
+    await expect(row.getByRole('button', { name: `Poll now: ${probeName}` })).toBeDisabled()
 
     await expectNoHorizontalOverflow(page)
   })

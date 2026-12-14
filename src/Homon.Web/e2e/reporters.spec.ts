@@ -38,6 +38,8 @@ test.describe('the message gateway', () => {
 
     await page.goto('/admin/reporters')
 
+    // Folded while other reporters exist (critique F27).
+    await page.getByRole('button', { name: 'New reporter' }).click()
     await page.getByLabel('Name').fill(reporterName)
     await page.getByLabel('Description').fill('An end-to-end reporter')
     await page.getByLabel('Message visibility').selectOption('reader')
@@ -85,10 +87,11 @@ test.describe('the message gateway', () => {
     await expect(page.getByLabel(`API key for ${reporterName}`)).toHaveCount(0)
 
     await page.goto('/admin/probes')
-    await page.getByLabel('Name').fill(probeName)
+    await page.getByRole('button', { name: 'New probe' }).click()
+    await page.getByLabel('Name', { exact: true }).fill(probeName)
     await page.getByRole('combobox', { name: 'Kind' }).selectOption('message')
     await page.getByRole('combobox', { name: 'Reporter' }).selectOption(identifier!)
-    await page.getByLabel('Poll interval (seconds)').fill('900')
+    await page.getByRole('combobox', { name: 'Check every' }).selectOption('900')
     await page.getByRole('button', { name: 'Add probe' }).click()
 
     await expect(page.getByRole('listitem').filter({ hasText: probeName })).toBeVisible()

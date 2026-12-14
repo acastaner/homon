@@ -1,5 +1,6 @@
 import { useParams } from 'react-router'
 
+import { BackToDashboard } from '@/components/back-link'
 import { problemDetail } from '@/lib/api'
 import { usePage } from '@/lib/pages'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
@@ -14,6 +15,7 @@ export function PagePage() {
   if (error) {
     return (
       <>
+        <BackToDashboard />
         <h1 className="border-b border-line-strong pb-4 text-[22px] font-semibold -tracking-[0.01em] sm:text-[26px]">
           Page not found
         </h1>
@@ -28,6 +30,9 @@ export function PagePage() {
 
   return (
     <>
+      {/* The way back the probe and weather pages already had (critique F8): a page reached from
+          the dashboard's Pages section otherwise left only the browser's Back button. */}
+      <BackToDashboard />
       <h1 className="border-b border-line-strong pb-4 text-[22px] font-semibold -tracking-[0.01em] sm:text-[26px]">
         {page.title}
       </h1>

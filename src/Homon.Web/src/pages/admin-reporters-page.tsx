@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Clock, History, KeyRound, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Clock, History, KeyRound, LayoutDashboard, Pencil, Plus, Trash2 } from 'lucide-react'
 
 import {
   ALERT,
@@ -17,16 +17,17 @@ import {
   ROW_CELLS,
   ROW_TINT,
 } from '@/components/admin-classes'
-import { AdminPageHeader, jumpToField } from '@/components/admin-page-header'
+import { AdminPageHeader } from '@/components/admin-page-header'
 import { AdminSection } from '@/components/admin-section'
 import { ConfirmStrip } from '@/components/confirm-strip'
 import { IconButton } from '@/components/icon-button'
 import { KeyReveal } from '@/components/key-reveal'
+import { ReportingHelp } from '@/components/reporting-help'
 import { Stamp } from '@/components/stamp'
 import { StatusChip } from '@/components/status-chip'
 import { summariseReporters } from '@/lib/admin-summary'
 import { problemDetail } from '@/lib/api'
-import { useProbes, type Probe } from '@/lib/probes'
+import { useCreateProbe, useProbes, type Probe } from '@/lib/probes'
 import {
   isOverdue,
   MESSAGE_STATUS_WORD,
@@ -43,6 +44,7 @@ import {
   type ReporterFields,
 } from '@/lib/reporters'
 import type { StatusChipState } from '@/components/status-chip'
+import { useCreateFormToggle } from '@/lib/use-create-form-toggle'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
 
 const EMPTY_FIELDS: ReporterFields = { name: '', description: '', bodyVisibility: 'administrator' }
@@ -87,21 +89,27 @@ export function AdminReportersPage() {
   const rows = reporters.data ?? []
   const allProbes = probes.data ?? []
   const summary = summariseReporters(rows)
+  const create = useCreateFormToggle({
+    isEmpty: reporters.isSuccess && rows.length === 0,
+    firstFieldId: 'reporter-name',
+    buttonId: 'new-reporter-button',
+  })
 
   return (
     <>
       <AdminPageHeader
         title="Reporters"
-        description="A reporter is a script or an agent somewhere else that pushes a report to Homon with its own API key. Watch one on the dashboard by adding a probe of kind “Message”."
+        description="A reporter is a script or an agent somewhere else that pushes a report to Homon with its own API key. “Show on dashboard” on its row adds the probe that puts it there."
         count={summary.down ? `${summary.text} · ${String(summary.down)} overdue` : summary.text}
       >
         {editingId === null ? (
-          <button type="button" onClick={() => jumpToField('reporter-name')} className={BUTTON_PRIMARY}>
+          <button id={create.buttonId} type="button" onClick={create.open} className={BUTTON_PRIMARY}>
             <Plus aria-hidden="true" size={16} strokeWidth={2.25} />
             New reporter
           </button>
         ) : null}
       </AdminPageHeader>
+      <ReportingHelp />
       {revealed !== null ? (
         <KeyReveal inputId="revealed-key" name={revealed.name} token={revealed.token} onDone={() => setRevealed(null)} />
       ) : null}
@@ -177,15 +185,19 @@ export function AdminReportersPage() {
       </AdminSection>
       {/*
         Not rendered while a row is being edited: ReporterForm's inputs carry fixed ids, so two at
-        once would hand both "Name" labels to whichever input came first.
+        once would hand both "Name" labels to whichever input came first. Folded unless there are
+        no reporters or "New reporter" opened it (critique F27).
       */}
-      {editingId === null ? (
+      {editingId === null && create.isOpen ? (
         <ReporterForm
           key="new-reporter"
           reporter={null}
           variant="card"
-          onDoneEditing={() => undefined}
-          onCreated={(name, token) => setRevealed({ name, token })}
+          onDoneEditing={create.close}
+          onCreated={(name, token) => {
+            setRevealed({ name, token })
+            create.close()
+          }}
         />
       ) : null}
     </>
@@ -282,7 +294,7 @@ function ReporterRow({
                 'Watched by a probe'
               )
             ) : (
-              'No probe watches this reporter'
+              <ShowOnDashboardButton reporter={reporter} />
             )}
           </span>
         </span>
@@ -573,17 +585,66 @@ function ReporterForm({
       ) : null}
       <p className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={mutation.isPending} className={BUTTON_PRIMARY}>
-          {isEditing ? 'Save' : 'Add reporter'}
+          {isEditing ? 'Save changes' : 'Add reporter'}
         </button>
-        {isEditing ? (
-          <button type="button" onClick={onDoneEditing} className={BUTTON_SECONDARY}>
-            Cancel
-          </button>
-        ) : (
-          <span className="text-[13px] text-muted">Adding one mints its key and shows it once, at the top of this page.</span>
+        <button type="button" onClick={onDoneEditing} className={BUTTON_SECONDARY}>
+          Cancel
+        </button>
+        {isEditing ? null : (
+          <span className="text-[13px] text-muted">Adding one creates its key and shows it once, at the top of this page.</span>
         )}
       </p>
     </form>
+  )
+}
+
+/*
+ * The probe "Show on dashboard" adds (critique F29). Checked every five minutes: the runner reads a
+ * stored message and reaches out to nothing, so a tick is cheap, and a report that has gone
+ * overdue shows within five minutes. Down after one bad check, because a reporter's "failure" is
+ * already its own considered verdict, not a flaky network to ride out. Both are ordinary probe
+ * settings, changed on Admin → Probes like any other.
+ */
+const DASHBOARD_PROBE_INTERVAL_SECONDS = 300
+const DASHBOARD_PROBE_FAILURE_THRESHOLD = 1
+
+/**
+ * "Show on dashboard" in an unwatched reporter's Watched cell (critique F29): the step that made a
+ * reporter visible — Admin → Probes, New probe, kind Message, pick this reporter — had to be
+ * remembered, and the page only described it. This adds that message probe in one press, named
+ * as the reporter is and in no group (so it lands in the dashboard's last section); the cell then
+ * reads "Watched by a probe" and links to it.
+ */
+function ShowOnDashboardButton({ reporter }: { reporter: Reporter }) {
+  const createProbe = useCreateProbe()
+
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <button
+        type="button"
+        onClick={() =>
+          createProbe.mutate({
+            name: reporter.name,
+            host: reporter.identifier,
+            kind: 'message',
+            pollIntervalSeconds: DASHBOARD_PROBE_INTERVAL_SECONDS,
+            failureThreshold: DASHBOARD_PROBE_FAILURE_THRESHOLD,
+            groupIds: [],
+          })
+        }
+        disabled={createProbe.isPending}
+        aria-label={`Show on dashboard: ${reporter.name}`}
+        className={`${BUTTON_SECONDARY} text-[13px]`}
+      >
+        <LayoutDashboard aria-hidden="true" size={14} strokeWidth={2} />
+        Show on dashboard
+      </button>
+      {createProbe.isError ? (
+        <span role="alert" className="text-[13px] text-down">
+          {problemDetail(createProbe.error) ?? 'Could not add the probe. Try again.'}
+        </span>
+      ) : null}
+    </span>
   )
 }
 

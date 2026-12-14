@@ -285,6 +285,21 @@ export function warningSentence(
   }
 }
 
+/**
+ * A day's extremes, "11° / 8°", high first (critique F12). The one format for every high/low pair:
+ * the dashboard panel, its forecast rows, the weather page's hero and its forecast table all used
+ * to spell it differently ("11°C/8°C", "11° / 8°", "high 11°C, low 8°C"). No unit symbol on
+ * either figure: the current temperature or the column head nearby carries it. Label the pair
+ * once where it appears — the table's column head, or `HIGH_LOW_LABEL` beside a hero — rather
+ * than baking "high"/"low" into the figures.
+ */
+export function formatHighLow(high: number, low: number): string {
+  return `${String(Math.round(high))}° / ${String(Math.round(low))}°`
+}
+
+/** What `formatHighLow`'s pair is, for the one label each place gives it. */
+export const HIGH_LOW_LABEL = 'High / low'
+
 /** The symbol for a temperature, by unit system. */
 export function unitSymbol(units: WeatherUnitsValue): string {
   return units === 'imperial' ? '°F' : '°C'

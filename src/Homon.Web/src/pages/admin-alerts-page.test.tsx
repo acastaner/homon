@@ -40,7 +40,7 @@ describe('AdminAlertsPage', () => {
 
     const delivery = await screen.findByRole('list', { name: 'Delivery' })
     expect(within(delivery).getByText('Not set up')).toBeInTheDocument()
-    expect(within(delivery).getByText(/no Resend key/)).toBeInTheDocument()
+    expect(within(delivery).getByText(/no Resend API key/)).toBeInTheDocument()
     expect(screen.getByLabelText('Resend API key')).toHaveAttribute('type', 'password')
   })
 
@@ -51,7 +51,7 @@ describe('AdminAlertsPage', () => {
 
     const delivery = await screen.findByRole('list', { name: 'Delivery' })
     expect(within(delivery).getByText('On')).toBeInTheDocument()
-    expect(within(delivery).getByText(/Homon <alerts@example.test> · 1 recipient · Resend key set/)).toBeInTheDocument()
+    expect(within(delivery).getByText(/Homon <alerts@example.test> · 1 recipient · Resend API key set/)).toBeInTheDocument()
   })
 
   it('a stored key is never shown: Replace key reveals an empty input, Keep puts it back', async () => {
@@ -60,7 +60,7 @@ describe('AdminAlertsPage', () => {
 
     renderWithProviders(<AdminAlertsPage />)
 
-    expect(await screen.findByText(/A key is already set\./)).toBeInTheDocument()
+    expect(await screen.findByText('set, never shown')).toBeInTheDocument()
     expect(screen.queryByLabelText('Resend API key')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Replace key' }))
@@ -79,7 +79,7 @@ describe('AdminAlertsPage', () => {
 
     renderWithProviders(<AdminAlertsPage />)
 
-    await screen.findByText(/A key is already set\./)
+    await screen.findByText('set, never shown')
 
     await user.type(screen.getByLabelText('Add recipient'), 'b@example.test')
     await user.click(screen.getByRole('button', { name: 'Add' }))
@@ -134,7 +134,7 @@ describe('AdminAlertsPage', () => {
 
     renderWithProviders(<AdminAlertsPage />)
 
-    await screen.findByText(/A key is already set\./)
+    await screen.findByText('set, never shown')
     await user.type(screen.getByLabelText('Add recipient'), 'A@Example.test')
     await user.click(screen.getByRole('button', { name: 'Add' }))
 
@@ -322,5 +322,32 @@ describe('AdminAlertsPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Send test email' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Save a Resend API key, a From address')
+  })
+
+  it('marks unsaved changes once the form differs from what is stored, including a typed but unadded address', async () => {
+    stubFetch({ [SETTINGS]: { body: CONFIGURED }, [DELIVERIES]: { body: [] } })
+    const user = userEvent.setup()
+
+    renderWithProviders(<AdminAlertsPage />)
+
+    await screen.findByText('set, never shown')
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Add recipient'), 'later@example.test')
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('Add recipient'))
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
+  })
+
+  it('names the remove action in words', async () => {
+    stubFetch({ [SETTINGS]: { body: CONFIGURED }, [DELIVERIES]: { body: [] } })
+
+    renderWithProviders(<AdminAlertsPage />)
+
+    const recipients = await screen.findByRole('list', { name: 'Recipients' })
+    for (const button of within(recipients).getAllByRole('button')) {
+      expect(button).toHaveTextContent('Remove')
+    }
   })
 })

@@ -16,10 +16,11 @@ import {
   ROW,
   ROW_CELLS,
 } from '@/components/admin-classes'
-import { AdminPageHeader, jumpToField } from '@/components/admin-page-header'
+import { AdminPageHeader } from '@/components/admin-page-header'
 import { AdminSection } from '@/components/admin-section'
 import { ConfirmStrip } from '@/components/confirm-strip'
 import { IconButton, MoveButtons } from '@/components/icon-button'
+import { PositionSelect } from '@/components/position-select'
 import { StatusChip } from '@/components/status-chip'
 import { summariseGroups } from '@/lib/admin-summary'
 import { problemDetail } from '@/lib/api'
@@ -34,6 +35,8 @@ import {
 } from '@/lib/probe-groups'
 import { PROBE_KIND_SHORT, probeTarget } from '@/lib/probe-sections'
 import { useProbes, type Probe } from '@/lib/probes'
+import { moveToPosition } from '@/lib/probe-sections'
+import { useCreateFormToggle } from '@/lib/use-create-form-toggle'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
 
 /*
@@ -43,7 +46,7 @@ import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
  * the second, actions on the third.
  */
 const ROW_GRID =
-  'grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 lg:grid-cols-[28px_minmax(0,220px)_80px_minmax(0,1fr)_176px] lg:gap-x-3.5'
+  'grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 lg:grid-cols-[40px_minmax(0,220px)_80px_minmax(0,1fr)_176px] lg:gap-x-3.5'
 
 /**
  * The probe-group admin page: reorder groups, rename or delete one (its probes are kept), and
@@ -80,6 +83,21 @@ export function AdminProbeGroupsPage() {
     reorderGroups.mutate(next)
   }
 
+  function moveGroupTo(id: string, index: number) {
+    const ids = orderedGroups.map((group) => group.id)
+    const next = moveToPosition(ids, ids, id, index)
+
+    if (next !== null) {
+      reorderGroups.mutate(next)
+    }
+  }
+
+  const create = useCreateFormToggle({
+    isEmpty: groups.isSuccess && orderedGroups.length === 0,
+    firstFieldId: 'new-group-name',
+    buttonId: 'new-group-button',
+  })
+
   return (
     <>
       <AdminPageHeader
@@ -90,7 +108,7 @@ export function AdminProbeGroupsPage() {
         <Link to="/admin/probes" className={BUTTON_SECONDARY}>
           Probes
         </Link>
-        <button type="button" onClick={() => jumpToField('new-group-name')} className={BUTTON_PRIMARY}>
+        <button id={create.buttonId} type="button" onClick={create.open} className={BUTTON_PRIMARY}>
           <Plus aria-hidden="true" size={16} strokeWidth={2.25} />
           New group
         </button>
@@ -118,7 +136,9 @@ export function AdminProbeGroupsPage() {
                   isLast={index === orderedGroups.length - 1}
                   isEditing={editingId === group.id}
                   isConfirmingDelete={confirmingDeleteId === group.id}
+                  count={orderedGroups.length}
                   onMove={(direction) => moveGroup(group.id, direction)}
+                  onMoveTo={(target) => moveGroupTo(group.id, target)}
                   onEdit={() => {
                     setConfirmingDeleteId(null)
                     setEditingId((current) => (current === group.id ? null : group.id))
@@ -151,7 +171,8 @@ export function AdminProbeGroupsPage() {
           </ul>
         </AdminSection>
       ) : null}
-      <CreateGroupForm />
+      {/* Folded unless there are no groups or "New group" opened it (critique F27). */}
+      {create.isOpen ? <CreateGroupForm onDone={create.close} /> : null}
     </>
   )
 }
@@ -164,7 +185,9 @@ function GroupRow({
   isLast,
   isEditing,
   isConfirmingDelete,
+  count,
   onMove,
+  onMoveTo,
   onEdit,
   onDoneEditing,
   onAskDelete,
@@ -177,7 +200,9 @@ function GroupRow({
   isLast: boolean
   isEditing: boolean
   isConfirmingDelete: boolean
+  count: number
   onMove: (direction: -1 | 1) => void
+  onMoveTo: (index: number) => void
   onEdit: () => void
   onDoneEditing: () => void
   onAskDelete: () => void
@@ -194,8 +219,8 @@ function GroupRow({
   return (
     <li className={ROW}>
       <div className={`${ROW_GRID} ${ROW_CELLS} ${isEditing ? 'bg-bg' : ''}`}>
-        <span className="mono col-start-1 row-start-1 text-right text-[13px] text-muted lg:col-start-auto lg:row-start-auto">
-          {String(position).padStart(2, '0')}
+        <span className="col-start-1 row-start-1 flex justify-end lg:col-start-auto lg:row-start-auto">
+          <PositionSelect name={group.name} position={position} count={count} onMoveTo={onMoveTo} />
         </span>
         <span className="col-span-2 col-start-2 row-start-1 min-w-0 truncate text-[15px] font-semibold lg:col-span-1 lg:col-start-auto lg:row-start-auto">
           {group.name}
@@ -331,7 +356,7 @@ function GroupEditor({
               className={`${FIELD_INPUT} max-w-[320px] flex-1`}
             />
             <button type="submit" disabled={renameGroup.isPending} className={BUTTON_PRIMARY}>
-              Save name
+              Save changes
             </button>
           </span>
         </p>
@@ -400,7 +425,7 @@ function GroupEditor({
   )
 }
 
-function CreateGroupForm() {
+function CreateGroupForm({ onDone }: { onDone: () => void }) {
   const createGroup = useCreateProbeGroup()
   const [name, setName] = useState('')
 
@@ -412,7 +437,8 @@ function CreateGroupForm() {
       return
     }
 
-    createGroup.mutate(trimmed, { onSuccess: () => setName('') })
+    // The new row is the confirmation; the form folds away (critique F27).
+    createGroup.mutate(trimmed, { onSuccess: onDone })
   }
 
   return (
@@ -440,6 +466,9 @@ function CreateGroupForm() {
       <p className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={createGroup.isPending} className={BUTTON_PRIMARY}>
           Add group
+        </button>
+        <button type="button" onClick={onDone} className={BUTTON_SECONDARY}>
+          Cancel
         </button>
         <span className="text-[13px] text-muted">Goes to the bottom of the dashboard, above Other.</span>
       </p>

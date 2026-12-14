@@ -31,19 +31,21 @@ export function Sparkline({
   state: StatusChipState
   size?: 'table' | 'inline'
 }) {
-  if (samples.length === 0) {
+  // Fewer than two points is not a trend: one dot alone in an empty 88px box read as a glitch on
+  // every freshly added probe (critique F6). The cell stays empty until there is a line to draw,
+  // the same as for a kind that plots no latency at all.
+  if (samples.length < 2) {
     return null
   }
 
   const { width, height } = SIZE[size]
   const min = Math.min(...samples)
   const max = Math.max(...samples)
-  // A flat series (min === max, including a single sample) still draws a level line down the
-  // vertical centre rather than dividing by zero.
+  // A flat series (min === max) still draws a level line rather than dividing by zero.
   const range = max - min || 1
 
   const points = samples.map((value, index) => {
-    const x = samples.length === 1 ? width : (index / (samples.length - 1)) * width
+    const x = (index / (samples.length - 1)) * width
     const y = height - ((value - min) / range) * height
     return { x, y }
   })
