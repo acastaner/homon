@@ -199,6 +199,37 @@ public class AlertEndpointTests(ApiDatabaseFactory factory) : IClassFixture<ApiD
         Assert.Equal("probe-05", names[^1]);
     }
 
+    // AC-25 (#31)
+    [DatabaseFact]
+    public async Task AC25_a_Tempo_delivery_gives_its_kind_as_tempo_and_its_day_as_an_iso_date()
+    {
+        await ResetAsync();
+        var at = new DateTimeOffset(2026, 12, 13, 9, 45, 0, TimeSpan.Zero);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<HomonDbContext>();
+            database.AlertNotifications.Add(AlertNotification.ForTempo(new DateOnly(2026, 12, 14), Domain.Tempo.TempoColour.Red, at));
+            database.AlertNotifications.Add(new AlertNotification
+            {
+                Kind = AlertKind.Test,
+                ProbeName = "Test alert",
+                OccurredAt = at.AddMinutes(-1),
+                State = AlertDeliveryState.Sent,
+                NextAttemptAt = at,
+            });
+            await database.SaveChangesAsync();
+        }
+
+        using var client = await SignedInAsync();
+        var body = await client.GetFromJsonAsync<JsonElement>("/api/v1/alerts/deliveries");
+
+        var rows = body.EnumerateArray().ToList();
+        Assert.Equal("tempo", rows[0].GetProperty("kind").GetString());
+        Assert.Equal("2026-12-14", rows[0].GetProperty("tempoDay").GetString());
+        Assert.Equal("test", rows[1].GetProperty("kind").GetString());
+        Assert.Equal(JsonValueKind.Null, rows[1].GetProperty("tempoDay").ValueKind);
+    }
+
     [DatabaseFact]
     public async Task The_openapi_document_lists_the_alert_routes()
     {
