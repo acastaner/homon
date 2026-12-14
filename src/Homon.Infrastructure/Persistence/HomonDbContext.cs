@@ -4,6 +4,7 @@ using Homon.Domain.Links;
 using Homon.Domain.Messaging;
 using Homon.Domain.Monitoring;
 using Homon.Domain.Pages;
+using Homon.Domain.Tempo;
 using Homon.Domain.Weather;
 using Homon.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -15,8 +16,8 @@ namespace Homon.Infrastructure.Persistence;
 /// <summary>
 /// The application's single database context: ASP.NET Core Identity's user and role
 /// tables, the API keys, the probes and their groups, the household's links, the
-/// administrator's pages, the weather location, the push reporters and their messages, and the
-/// alert settings and outbox.
+/// administrator's pages, the weather location, the push reporters and their messages, the
+/// alert settings and outbox, and the Tempo settings and days.
 /// </summary>
 /// <remarks>
 /// Derives from <see cref="IdentityDbContext{TUser, TRole, TKey}"/> so the role tables
@@ -47,6 +48,10 @@ public class HomonDbContext(DbContextOptions<HomonDbContext> options)
     public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
 
     public DbSet<AlertNotification> AlertNotifications => Set<AlertNotification>();
+
+    public DbSet<TempoSettings> TempoSettings => Set<TempoSettings>();
+
+    public DbSet<TempoDay> TempoDays => Set<TempoDay>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

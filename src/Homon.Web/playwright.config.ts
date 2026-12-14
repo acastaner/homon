@@ -161,6 +161,9 @@ export default defineConfig({
         // The gate must never call a live external API — same reasoning as the line above.
         // Every assertion in weather.spec.ts is against FakeWeatherProvider's fixed forecast.
         Weather__Provider: 'Fake',
+        // Same again for Tempo: a test that switches the module on fetches at once, and the
+        // default provider is the live api-couleur-tempo.fr. FakeTempoProvider answers from the clock.
+        Tempo__Provider: 'Fake',
         // Emailed links must land on the SPA, and in this stack the SPA is the preview server.
         FrontEnd__PublicBaseUrl: `http://127.0.0.1:${WEB_PORT}`,
       },

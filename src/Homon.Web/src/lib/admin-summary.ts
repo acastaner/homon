@@ -5,6 +5,7 @@ import type { AdminPageSummary } from '@/lib/pages'
 import type { ProbeGroup } from '@/lib/probe-groups'
 import type { Probe } from '@/lib/probes'
 import { isOverdue, type Reporter } from '@/lib/reporters'
+import type { TempoSettings } from '@/lib/tempo'
 import type { WeatherSettings } from '@/lib/weather'
 
 /**
@@ -104,4 +105,8 @@ export function summariseAlerts(settings: AlertSettings): AdminSummary {
   }
 
   return { text: `${settings.isEnabled ? 'On' : 'Off'} · ${recipients}` }
+}
+
+export function summariseTempo(settings: TempoSettings): AdminSummary {
+  return { text: settings.isEnabled ? 'On' : 'Off' }
 }

@@ -102,6 +102,8 @@ test.describe('colour contrast, admin pages', () => {
     { path: '/admin', heading: 'Admin' },
     { path: '/admin/api-keys', heading: 'API keys' },
     { path: '/admin/alerts', heading: 'Alerts' },
+    // The Tempo swatches put Blue, White and Red marks beside muted copy (factory job f002, AC-56).
+    { path: '/admin/tempo', heading: 'Tempo' },
   ]) {
     test(`${route.path} has no color-contrast violations, dark scheme`, async ({ page }) => {
       await page.goto(route.path)

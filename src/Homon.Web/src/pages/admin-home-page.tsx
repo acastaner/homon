@@ -13,6 +13,7 @@ import {
   summarisePages,
   summariseProbes,
   summariseReporters,
+  summariseTempo,
   summariseWeather,
   type AdminSummary,
 } from '@/lib/admin-summary'
@@ -23,6 +24,7 @@ import { useAdminPages } from '@/lib/pages'
 import { useProbeGroups } from '@/lib/probe-groups'
 import { useProbes } from '@/lib/probes'
 import { useReporters } from '@/lib/reporters'
+import { useTempoSettings } from '@/lib/tempo'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
 import { useWeatherSettings } from '@/lib/weather'
 
@@ -64,6 +66,10 @@ export function AdminHomePage() {
   const weather = useWeatherSettings()
   const apiKeys = useApiKeys()
   const alerts = useAlertSettings()
+  // The ninth summary query. §3.30 said to reconsider a summary endpoint "when an eighth section
+  // arrives", and §3.31 accepted the eighth (Alerts); one more small GET of a singleton is still
+  // cheaper than a second derivation in C# and a second cache to keep in step (factory job f002, OQ-1).
+  const tempo = useTempoSettings()
 
   const monitoring: AdminItem[] = [
     {
@@ -116,6 +122,15 @@ export function AdminHomePage() {
       description: "The household's location and units.",
       // `null` is a real answer here (no location yet), which is not the same as not loaded.
       summary: weather.isSuccess ? summariseWeather(weather.data) : null,
+      downWord: 'down',
+    },
+    {
+      // Directly after Weather: the design's admin sidebar puts Tempo between Weather and Alerts,
+      // and this table is the admin navigation the SPA actually has (no sidebar was built).
+      to: '/admin/tempo',
+      label: 'Tempo',
+      description: 'The EDF Tempo tariff colour on the dashboard.',
+      summary: tempo.data ? summariseTempo(tempo.data) : null,
       downWord: 'down',
     },
   ]
