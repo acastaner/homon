@@ -166,7 +166,13 @@ function TempoDayBand({
           <div className="relative grid h-6 grid-cols-2 gap-0.5 sm:h-7">
             <div className={`rounded-[3px] ${SEGMENT[todayMark]}`} />
             <div className={`rounded-[3px] ${SEGMENT[nextMark]}`} />
-            <span className="absolute -top-1.5 -bottom-1.5 w-0.5 bg-text" style={{ left: `calc(${along} - 1px)` }} />
+            {/* The 1px `surface` ring is what keeps the tick visible on White: in the light theme White
+                is `text` mixed into `surface`, a near-black fill the same ink as the tick, and in the
+                dark theme a pale one. The ring separates the two in both themes, on every fill. */}
+            <span
+              className="absolute -top-1.5 -bottom-1.5 w-0.5 bg-text shadow-[0_0_0_1px_var(--color-surface)]"
+              style={{ left: `calc(${along} - 1px)` }}
+            />
             {/* Clamped by its own half-width so it never leaves the band near the left edge, as the
                 artboard offsets it; the tick itself is never moved. */}
             <span

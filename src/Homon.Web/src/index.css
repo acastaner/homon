@@ -125,13 +125,16 @@ body {
 /*
  * The Tempo Day band's segment fills (#30; docs/design/tempo/tempo.html, `.seg`). Each colour's
  * token mixed towards `surface` at the artboard's proportions, so the band reads as a tint on the
- * panel rather than a solid block and the Now tick (`text`) stays visible on every fill.
+ * panel rather than a solid block. The Now tick is `text` and White's fill is close to it in both
+ * themes, so the tick carries its own `surface` ring (components/tempo-day-band.tsx).
  *
  * In oklab, NOT the artboard's oklch: with these oklch tokens, an oklch mix interpolates HUE the
  * short way from the colour to the warm surface (hue 78), so Blue (253) came out teal and Red (27)
- * orange — not what the approved picture (docs/design/tempo/tempo-dark.png) shows. oklab mixes the
- * a/b axes straight, which keeps each tint on its own hue, as drawn. Hand-written for the same reason as the row tints above: a Tailwind arbitrary value cannot
- * carry a nested color-mix inside a repeating gradient legibly. Tokens only, no new hue (§3.33).
+ * orange, not what the approved picture (docs/design/tempo/tempo-dark.png) shows. oklab mixes the
+ * a/b axes straight, which keeps each tint on its own hue, as drawn.
+ *
+ * Hand-written for the same reason as the row tints above: a Tailwind arbitrary value cannot carry
+ * a nested color-mix inside a repeating gradient legibly. Tokens only, no new hue (§3.33).
  */
 .tempo-seg-blue {
   background-color: color-mix(in oklab, var(--color-source-1) 55%, var(--color-surface));

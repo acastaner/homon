@@ -3,15 +3,14 @@ import { ChevronRight } from 'lucide-react'
 import { Link as RouterLink } from 'react-router'
 
 import { CollapsibleSection } from '@/components/collapsible-section'
-import { TempoSectionBody } from '@/components/tempo-day-band'
 import { Sparkline } from '@/components/sparkline'
 import { StatusChip } from '@/components/status-chip'
+import { TempoSectionBody } from '@/components/tempo-day-band'
 import { ApiError } from '@/lib/api'
 import { useCollapsedSections } from '@/lib/collapsed-sections'
 import { formatUptime } from '@/lib/format-uptime'
 import { useLinks } from '@/lib/links'
 import { usePublishedPages } from '@/lib/pages'
-import { useTempo } from '@/lib/tempo'
 import { orderSections, useSectionOrder } from '@/lib/section-order'
 import {
   dashboardSections,
@@ -23,6 +22,7 @@ import {
   type DashboardSection,
   type ProbeState,
 } from '@/lib/status'
+import { useTempo } from '@/lib/tempo'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
 import {
   formatForecastDay,
