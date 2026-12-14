@@ -108,6 +108,33 @@ export function moveWithinSection(
   return next
 }
 
+/**
+ * The id list to send after moving `id` straight to `targetIndex` (0-based) among `sectionIds` —
+ * the "Position" select (critique F40), which spares twenty presses of ↓ at forty probes. `null`
+ * when nothing would change. As in `moveWithinSection`, only the slots `sectionIds` occupy in
+ * `allIds` are rewritten; ids of other sections interleaved between them stay where they are.
+ */
+export function moveToPosition(
+  allIds: readonly string[],
+  sectionIds: readonly string[],
+  id: string,
+  targetIndex: number,
+): string[] | null {
+  const index = sectionIds.indexOf(id)
+
+  if (index < 0 || targetIndex < 0 || targetIndex >= sectionIds.length || targetIndex === index) {
+    return null
+  }
+
+  const reordered = sectionIds.filter((candidate) => candidate !== id)
+  reordered.splice(targetIndex, 0, id)
+
+  const members = new Set(sectionIds)
+  let next = 0
+
+  return allIds.map((candidate) => (members.has(candidate) ? reordered[next++] : candidate))
+}
+
 /** What the probe polls, as an administrator would type it: the URL for HTTP, else the host. */
 export function probeTarget(probe: Probe): string {
   const http = probe.kind === 'http' ? probe.http : null

@@ -37,7 +37,14 @@ export function RequireAdministrator({ children }: { children: ReactNode }) {
       >
         Administrators only
       </h1>
-      <p className="text-muted">This page changes what the household sees. Sign in to continue.</p>
+      <p className="text-muted">
+        This page changes what the household sees, so only the person who looks after Homon can open it. Just
+        looking? Everything is on the{' '}
+        <Link to="/" className="text-text underline decoration-line-strong underline-offset-[3px] hover:decoration-text">
+          Dashboard
+        </Link>
+        .
+      </p>
       {meta.data && !meta.data.administratorConfigured ? (
         <p role="alert" className="rounded-md border border-down/40 bg-down-bg px-4 py-3 text-[14px] font-medium text-down">
           No administrator is configured on this installation yet — see the README for

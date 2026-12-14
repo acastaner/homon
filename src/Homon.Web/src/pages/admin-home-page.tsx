@@ -24,6 +24,7 @@ import { useAdminPages } from '@/lib/pages'
 import { useProbeGroups } from '@/lib/probe-groups'
 import { useProbes } from '@/lib/probes'
 import { useReporters } from '@/lib/reporters'
+import { useSession } from '@/lib/session'
 import { useTempoSettings } from '@/lib/tempo'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
 import { useWeatherSettings } from '@/lib/weather'
@@ -70,6 +71,10 @@ export function AdminHomePage() {
   // arrives", and §3.31 accepted the eighth (Alerts); one more small GET of a singleton is still
   // cheaper than a second derivation in C# and a second cache to keep in step (factory job f002, OQ-1).
   const tempo = useTempoSettings()
+  // Who is signed in, said here and not in the banner (critique F20): the banner is on the
+  // household's screens too, and an address there is one more thing on the wall display. This
+  // page is administrator-only, so the name is only ever shown to its owner.
+  const session = useSession()
 
   const monitoring: AdminItem[] = [
     {
@@ -138,7 +143,7 @@ export function AdminHomePage() {
     {
       to: '/admin/api-keys',
       label: 'API keys',
-      description: 'Keys for scripts: minted, scoped, revoked.',
+      description: 'Keys for scripts: create one, limit what it may do, revoke it.',
       summary: apiKeys.data ? summariseApiKeys(apiKeys.data) : null,
       downWord: 'down',
     },
@@ -148,8 +153,15 @@ export function AdminHomePage() {
     <>
       <AdminPageHeader
         title="Admin"
+        back={null}
         description="Everything the dashboard shows is set up here. Each section opens its own page."
-      />
+      >
+        {session.data?.name ? (
+          <span className="text-[13px] text-muted">
+            Signed in as <span className="mono text-text">{session.data.name}</span>
+          </span>
+        ) : null}
+      </AdminPageHeader>
       <nav aria-label="Admin sections" className="flex flex-col gap-6">
         <SectionTable id="monitoring" heading="Monitoring" items={monitoring} />
         <SectionTable id="content" heading="Content" items={content} />

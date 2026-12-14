@@ -41,7 +41,14 @@ describe('LatencyChart', () => {
   it('says so, and draws nothing, when no bucket has an average', () => {
     chart([empty(0), down(1)])
 
-    expect(screen.getByText('No successful polls in the last 24 hours.')).toBeInTheDocument()
+    expect(screen.getByText('No successful checks in the last 24 hours.')).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('says there is not enough history yet, rather than drawing one lonely dot', () => {
+    chart([empty(0), data(1, 12)])
+
+    expect(screen.getByText(/Not enough history yet/)).toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 
@@ -103,7 +110,7 @@ describe('LatencyChart', () => {
     expect(bars).toHaveLength(2)
     expect(bars[0].getAttribute('fill')).toBe('var(--color-down)')
     expect(bars[1].getAttribute('fill')).toBe('var(--color-unstable)')
-    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/, 3 failed polls$/)
+    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/, 3 failed checks$/)
   })
 
   it('shows a tooltip for the bucket under the pointer and hides it when the pointer leaves', () => {
@@ -118,7 +125,7 @@ describe('LatencyChart', () => {
 
     const tooltip = screen.getByTestId('latency-tooltip')
     expect(tooltip).toHaveTextContent('Mean 182 ms')
-    expect(tooltip).toHaveTextContent('4 polls, 1 failed')
+    expect(tooltip).toHaveTextContent('4 checks, 1 failed')
     expect(tooltip).toHaveTextContent('00:30–00:45')
 
     fireEvent.pointerLeave(svg)

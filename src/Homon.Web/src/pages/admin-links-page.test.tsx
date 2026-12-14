@@ -92,6 +92,9 @@ describe('AdminLinksPage', () => {
     renderWithProviders(<AdminLinksPage />)
 
     await waitFor(() => expect(screen.getByText('NAS')).toBeInTheDocument())
+    // Folded while there are links to list (critique F27); New link opens it.
+    expect(screen.queryByRole('form', { name: 'New link' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'New link' }))
     expect(screen.getByRole('form', { name: 'New link' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Edit NAS' }))
@@ -106,5 +109,49 @@ describe('AdminLinksPage', () => {
 
     expect(screen.getByRole('form', { name: 'New link' })).toBeInTheDocument()
     expect(screen.getAllByRole('form')).toHaveLength(1)
+  })
+
+  it('the position select sends the order with the link moved straight there', async () => {
+    const calls = stubFetch({ ...threeLinks, '/api/v1/links/order': { status: 204 } })
+    const user = userEvent.setup()
+
+    renderWithProviders(<AdminLinksPage />)
+
+    await waitFor(() => expect(screen.getByText('Recipes')).toBeInTheDocument())
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Position of Recipes' }), '01')
+
+    await waitFor(() => expect(calls.some((call) => call.path === '/api/v1/links/order')).toBe(true))
+    const orderCall = calls.find((call) => call.path === '/api/v1/links/order')
+    expect(JSON.parse(String(orderCall?.init?.body))).toEqual({ linkIds: ['link-3', 'link-1', 'link-2'] })
+  })
+
+  it('Undo after a delete adds the link back and returns it to its old place', async () => {
+    const calls = stubFetch({
+      ...threeLinks,
+      'DELETE /api/v1/links/link-2': { status: 204 },
+      'POST /api/v1/links': {
+        body: { id: 'link-4', title: 'Router', url: 'https://router.invalid', description: null, createdAt: '', updatedAt: '' },
+      },
+      '/api/v1/links/order': { status: 204 },
+    })
+    const user = userEvent.setup()
+
+    renderWithProviders(<AdminLinksPage />)
+
+    await waitFor(() => expect(screen.getByText('Router')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Delete Router' }))
+    expect(screen.getByText('Delete Router? It leaves the dashboard at once.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirm delete Router' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Deleted Router.')
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+
+    await waitFor(() => expect(calls.some((call) => call.path === '/api/v1/links/order')).toBe(true))
+    const post = calls.find((call) => call.path === '/api/v1/links' && call.init?.method === 'POST')
+    expect(JSON.parse(String(post?.init?.body))).toEqual({ title: 'Router', url: 'https://router.invalid', description: '' })
+    const orderCall = calls.find((call) => call.path === '/api/v1/links/order')
+    // The fixture list still holds link-2 (the stub does not forget it), so the order is built
+    // from the list without the deleted id, with the new one at index 1.
+    expect(JSON.parse(String(orderCall?.init?.body))).toEqual({ linkIds: ['link-1', 'link-4', 'link-3'] })
   })
 })

@@ -10,8 +10,22 @@
  */
 
 export const FIELD_LABEL = 'text-[13px] font-medium text-text'
+/*
+ * Inputs keep the base `:focus-visible` ring (index.css) rather than `outline-none` plus a border
+ * shift: `focus:border-line-strong` alone was a ~1.3:1 change nobody could see (critique F21).
+ * The border still firms up so the field reads as active even beside its ring.
+ */
 export const FIELD_INPUT =
-  'h-10 w-full rounded-md border border-line bg-bg px-3 text-[14px] text-text outline-none focus:border-line-strong'
+  'h-10 w-full rounded-md border border-line bg-bg px-3 text-[14px] text-text focus:border-line-strong'
+
+/*
+ * Every checkbox (critique F23): `accent-text` paints the native box in the foreground token
+ * instead of the browser's blue, which is a hue the design does not have. Native rather than
+ * drawn, so keyboard, label-click and screen-reader behaviour come for free. Use it for choices
+ * (which groups, which colours, treat-as-unexpected); a setting that turns a feature on or off
+ * is the `Switch` component instead (critique F24).
+ */
+export const CHECKBOX = 'size-4 shrink-0 cursor-pointer accent-text'
 export const BUTTON_SECONDARY =
   'inline-flex h-10 items-center justify-center gap-2 rounded-md border border-line px-3 text-[13.5px] font-medium text-text hover:border-line-strong disabled:pointer-events-none disabled:opacity-50'
 export const BUTTON_PRIMARY =

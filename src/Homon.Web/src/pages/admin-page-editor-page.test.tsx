@@ -71,4 +71,51 @@ describe('AdminPageEditorPage (new)', () => {
 
     expect(screen.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'false')
   })
+
+  it('marks unsaved changes beside Save, and a link away asks first', async () => {
+    stubFetch({ '/api/v1/admin/pages': { body: [] } })
+    const user = userEvent.setup()
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+
+    renderWithProviders(<AdminPageEditorPage />)
+
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Title'), 'Wifi')
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+
+    // "‹ Pages" is the editor's way up; with edits on screen it asks, and a No stays put.
+    const back = screen.getByRole('link', { name: 'Back to Pages' })
+    await user.click(back)
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(screen.getByLabelText('Title')).toHaveValue('Wifi')
+  })
+
+  it('a reload or tab close is asked about only while there are unsaved changes', async () => {
+    stubFetch({ '/api/v1/admin/pages': { body: [] } })
+    const user = userEvent.setup()
+
+    renderWithProviders(<AdminPageEditorPage />)
+
+    const clean = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(clean)
+    expect(clean.defaultPrevented).toBe(false)
+
+    await user.type(screen.getByLabelText('Title'), 'Wifi')
+    await screen.findByText('Unsaved changes')
+
+    const dirty = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(dirty)
+    expect(dirty.defaultPrevented).toBe(true)
+  })
+
+  it('puts Title and Slug before the body, so a phone reaches them first', () => {
+    stubFetch({ '/api/v1/admin/pages': { body: [] } })
+
+    renderWithProviders(<AdminPageEditorPage />)
+
+    const title = screen.getByLabelText('Title')
+    const body = screen.getByRole('textbox', { name: 'Body' })
+    expect(title.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
 })

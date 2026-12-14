@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Trash2 } from 'lucide-react'
+import { ExternalLink, Trash2 } from 'lucide-react'
 
 import {
   ALERT,
@@ -11,6 +11,7 @@ import {
   EMPTY_STATE,
   FIELD_INPUT,
   FIELD_LABEL,
+  NOTICE_LINK,
   PANEL,
 } from '@/components/admin-classes'
 import { AdminPageHeader } from '@/components/admin-page-header'
@@ -33,6 +34,25 @@ const EMPTY_FIELDS: WeatherSettingsFields = { latitude: '', longitude: '', place
 const UNITS_WORD: Record<WeatherUnitsValue, string> = {
   metric: 'Metric · °C, km/h',
   imperial: 'Imperial · °F, mph',
+}
+
+/**
+ * "45.7640° N, 4.8357° E" for a pair of decimal degrees, or `null` while either field does not hold
+ * an in-range number. Four places, about 11 m, which is more than a forecast can use.
+ */
+export function describeCoordinates(latitude: string, longitude: string): string | null {
+  const lat = Number(latitude)
+  const lon = Number(longitude)
+
+  if (latitude.trim() === '' || longitude.trim() === '' || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    return null
+  }
+
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    return null
+  }
+
+  return `${Math.abs(lat).toFixed(4)}° ${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(4)}° ${lon < 0 ? 'W' : 'E'}`
 }
 
 /*
@@ -77,6 +97,7 @@ export function AdminWeatherPage() {
   }
 
   const current = settings.data ?? null
+  const readBack = describeCoordinates(fields.latitude, fields.longitude)
 
   return (
     <>
@@ -217,6 +238,29 @@ export function AdminWeatherPage() {
             </select>
           </p>
         </div>
+        {/*
+          The coordinates read back in words, with a map to check them on (critique F38). Swapped
+          latitude and longitude are both valid numbers almost everywhere in Europe, so the API
+          cannot refuse them, and there is no geocoder to name the place (plan 010's Decisions).
+          "N/S, E/W" and one look at the map is what catches it. The map is OpenStreetMap, opened
+          only when the administrator follows the link: nothing is sent anywhere by typing.
+        */}
+        {readBack !== null ? (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px]">
+            <span>
+              <span className="text-muted">Reads as</span> <span className="mono">{readBack}</span>
+            </span>
+            <a
+              href={`https://www.openstreetmap.org/?mlat=${encodeURIComponent(fields.latitude.trim())}&mlon=${encodeURIComponent(fields.longitude.trim())}#map=11/${encodeURIComponent(fields.latitude.trim())}/${encodeURIComponent(fields.longitude.trim())}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${NOTICE_LINK} inline-flex min-h-10 items-center gap-1`}
+            >
+              Check it on a map
+              <ExternalLink aria-hidden="true" size={13} strokeWidth={2} />
+            </a>
+          </p>
+        ) : null}
         {saveSettings.isError ? (
           <p role="alert" className={ALERT}>
             {problemDetail(saveSettings.error) ?? 'Could not save the location. Try again.'}

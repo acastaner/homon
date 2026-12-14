@@ -110,7 +110,7 @@ describe('AdminApiKeysPage', () => {
     await waitFor(() => expect(screen.getByLabelText('Name')).toBeInTheDocument())
 
     await user.type(screen.getByLabelText('Name'), '  a reading script  ')
-    await user.click(screen.getByRole('button', { name: 'Create key' }))
+    await user.click(screen.getByRole('button', { name: 'Add key' }))
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
 

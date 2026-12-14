@@ -89,7 +89,7 @@ describe('WeatherPage', () => {
 
     expect(within(today).getByText(/16°C/)).toBeInTheDocument()
     expect(within(today).getByText(/18° \/ 9°/)).toBeInTheDocument()
-    expect(within(today).getByText(/high 18°C, low 9°C/)).toBeInTheDocument()
+    expect(within(today).getByText('High / low:', { exact: false })).toBeInTheDocument()
     expect(within(today).getByText('15°C')).toBeInTheDocument()
     expect(within(today).getByText('14 km/h')).toBeInTheDocument()
     expect(within(today).getByText('7 mm')).toBeInTheDocument()

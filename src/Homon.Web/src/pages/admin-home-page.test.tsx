@@ -41,9 +41,14 @@ describe('AdminHomePage', () => {
         body: { isEnabled: false, hasApiKey: false, fromAddress: '', fromName: 'Homon', recipients: [], updatedAt: null },
       },
       '/api/v1/tempo/settings': { body: { isEnabled: false, alertColours: ['red', 'white'], lastFetch: null } },
+      '/api/v1/auth/session': { body: { kind: 'administrator', name: 'admin@home.invalid', scope: null } },
     })
 
     renderWithProviders(<AdminHomePage />)
+
+    // Critique F20: the address left the banner and is said here instead.
+    expect(await screen.findByText('admin@home.invalid')).toBeInTheDocument()
+    expect(screen.getByText(/Signed in as/)).toBeInTheDocument()
 
     const nav = screen.getByRole('navigation', { name: 'Admin sections' })
 

@@ -60,7 +60,7 @@ test.describe('dashboard grouped by ProbeGroup', () => {
     await request.delete(`/api/v1/probe-groups/${storageGroupId}`)
   })
 
-  test('sections appear in group order, then "Other" — not "Services"', async ({ page }) => {
+  test('sections appear in group order, then "Other" — not "Services"', async ({ page }, testInfo) => {
     await page.goto('/')
 
     const headings = page.getByRole('heading', { level: 2 })
@@ -71,7 +71,12 @@ test.describe('dashboard grouped by ProbeGroup', () => {
     // because auth.setup.ts seeds one published page ("welcome") for the whole e2e run;
     // "Weather" is plan 010's section — always present, unlike Pages, since an unconfigured
     // location is its own empty state rather than an absent section.
-    await expect(headings).toHaveText(['Hosts', 'Storage', 'Other', 'Links', 'Pages', 'Weather'])
+    // A phone moves Weather up to the top (critique F13); the rest keep their order.
+    await expect(headings).toHaveText(
+      testInfo.project.name === 'mobile'
+        ? ['Weather', 'Hosts', 'Storage', 'Other', 'Links', 'Pages']
+        : ['Hosts', 'Storage', 'Other', 'Links', 'Pages', 'Weather'],
+    )
 
     // The shared probe belongs to both groups, so it appears once in each of their tables.
     await expect(page.getByRole('row', { name: /Shared device/ })).toHaveCount(2)

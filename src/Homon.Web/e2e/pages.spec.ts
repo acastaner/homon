@@ -43,7 +43,7 @@ test.describe('admin page editor', () => {
 
     await expectNoHorizontalOverflow(page)
 
-    await page.getByRole('button', { name: 'Create page' }).click()
+    await page.getByRole('button', { name: 'Add page' }).click()
 
     await expect(page.getByRole('heading', { level: 1, name: `Edit ${title}` })).toBeVisible()
 

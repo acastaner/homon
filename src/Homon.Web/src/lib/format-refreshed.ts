@@ -1,6 +1,7 @@
 /**
- * `refreshed 42 s ago` — docs/design-brief.md's Banner rule. Seconds under a minute, whole
- * minutes under an hour, whole hours beyond.
+ * `refreshed 42 s ago` — docs/design-brief.md's Banner rule. "just now" for the first ten
+ * seconds (critique F19: "refreshed 0 s ago" read like a broken counter), then seconds under a
+ * minute, whole minutes under an hour, whole hours beyond.
  *
  * `elapsedMs` is measured browser-clock to browser-clock (TanStack's `dataUpdatedAt` against
  * `Date.now()`), never against the API's `Status.generatedAt`: those are two different clocks,
@@ -10,6 +11,10 @@
  */
 export function formatRefreshed(elapsedMs: number): string {
   const seconds = Math.max(0, Math.floor(elapsedMs / 1000))
+
+  if (seconds < 10) {
+    return 'refreshed just now'
+  }
 
   if (seconds < 60) {
     return `refreshed ${String(seconds)} s ago`

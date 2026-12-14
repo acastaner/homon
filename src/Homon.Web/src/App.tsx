@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Outlet, Route, Routes } from 'react-router'
+import { Outlet, Route, Routes, useLocation } from 'react-router'
 
 import { AppShell } from '@/components/app-shell'
 import { RequireAdministrator } from '@/components/require-administrator'
@@ -72,9 +72,19 @@ export default function App() {
           <Route path="alerts" element={<AdminAlertsPage />} />
           <Route path="tempo" element={<AdminTempoPage />} />
         </Route>
-        {/* An unknown path is the dashboard, not a 404: on a home dashboard there is nothing
-            better to show, and a stale bookmark should land somewhere useful. */}
-        <Route path="*" element={<DashboardPage />} />
+        {/* An unknown path is the dashboard, not a bare 404: on a home dashboard there is nothing
+            better to show, and a stale bookmark should land somewhere useful. But it says so
+            (critique F17) — silently showing the dashboard at /nas-old made a mistyped or stale
+            link look like it had worked. */}
+        <Route
+          path="*"
+          element={
+            <>
+              <UnknownRouteNotice />
+              <DashboardPage />
+            </>
+          }
+        />
       </Route>
     </Routes>
   )
@@ -83,4 +93,20 @@ export default function App() {
 /** The admin subtree's outlet, wrapped so `RequireAdministrator` has a single child to gate. */
 function AdminOutlet() {
   return <Outlet />
+}
+
+/**
+ * The one line above the dashboard when the address matched nothing. A plain panel in the
+ * empty-state treatment, not role="alert": nothing went wrong that the reader must act on, and
+ * role="status" in this app belongs to the session check.
+ */
+function UnknownRouteNotice() {
+  const { pathname } = useLocation()
+
+  return (
+    <p className="rounded-md border border-dashed border-line-strong bg-surface px-4 py-3 text-[13.5px] text-muted">
+      There is no page at <span className="mono break-all text-text">{pathname}</span>, so here is the dashboard
+      instead.
+    </p>
+  )
 }

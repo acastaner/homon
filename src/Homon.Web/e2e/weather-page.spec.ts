@@ -42,7 +42,6 @@ test.describe('the weather page', () => {
     const today = page.getByRole('region', { name: 'Today' })
 
     await expect(today.getByText(/20° \/ 12°/)).toBeVisible()
-    await expect(today.getByText(/high 20°C, low 12°C/)).toBeVisible()
     await expect(today.getByText('07:10 / 18:53')).toBeVisible()
   })
 

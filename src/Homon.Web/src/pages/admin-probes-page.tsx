@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Pause, Pencil, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Ellipsis, Pause, Pencil, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
 
 import {
   ALERT,
@@ -13,6 +13,7 @@ import {
   FIELDSET,
   INLINE_FORM,
   CARD_FORM,
+  CHECKBOX,
   LEGEND,
   PANEL,
   ROW,
@@ -23,12 +24,14 @@ import { AdminPageHeader } from '@/components/admin-page-header'
 import { AdminSection } from '@/components/admin-section'
 import { ConfirmStrip } from '@/components/confirm-strip'
 import { IconButton, MoveButtons } from '@/components/icon-button'
+import { PositionSelect } from '@/components/position-select'
 import { StatusChip } from '@/components/status-chip'
 import { problemDetail } from '@/lib/api'
 import { countOf } from '@/lib/admin-summary'
 import { formatDuration } from '@/lib/probe-detail'
 import { type ProbeGroup, useProbeGroups, useSetProbeGroupMembers } from '@/lib/probe-groups'
 import {
+  moveToPosition,
   moveWithinSection,
   PROBE_KIND_SHORT,
   probeSections,
@@ -49,6 +52,7 @@ import {
 } from '@/lib/probes'
 import { useReporters } from '@/lib/reporters'
 import { PROBE_KIND_LABEL } from '@/lib/status'
+import { useCreateFormToggle } from '@/lib/use-create-form-toggle'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
 
 /** Every kind the create form offers today — `smb`/`snmp` arrive with plans 004/005. */
@@ -56,14 +60,32 @@ const CREATABLE_KINDS: readonly ('ping' | 'http' | 'message')[] = ['ping', 'http
 
 /*
  * One grid per row, so every row and the header must share exactly this template or the columns
- * stop lining up — hence the fixed 256px action column (six 40px buttons and a divider; "Poll
- * now" made it six, plan 027) rather than `auto`. Below `lg` a row folds instead: position, name
- * and status on the first line, kind, target and interval on the second, actions on the third, as
- * the canvas's 412px artboard draws it. A table at that width would need a sideways scroll for
- * every row.
+ * stop lining up — hence the fixed 320px action column rather than `auto`: ↑ ↓, a divider, Edit,
+ * "Poll now" and "Pause" as words (critique F22: their names used to live only in `title`
+ * tooltips, which a phone never shows), then Delete. The first column is 40px because the
+ * position is a select (F40) and needs a 40px target. Below `lg` a row folds instead: position,
+ * name and status on the first line, kind, target and interval on the second, ↑ ↓ and "More" on
+ * the third, as the canvas's 412px artboard draws it. A table at that width would need a
+ * sideways scroll for every row.
  */
 const ROW_GRID =
-  'grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 lg:grid-cols-[28px_116px_minmax(0,1.15fr)_72px_minmax(0,1.5fr)_64px_256px] lg:gap-x-3.5'
+  'grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 lg:grid-cols-[40px_116px_minmax(0,1.15fr)_72px_minmax(0,1.5fr)_64px_320px] lg:gap-x-3.5'
+
+/** The quiet text button the row's "Poll now" and "Pause" use on a desktop: ICON_BUTTON's look, with a word. */
+const ROW_TEXT_BUTTON =
+  'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border border-transparent px-2.5 text-[13px] font-medium text-muted hover:border-line-strong hover:bg-bg hover:text-text disabled:pointer-events-none disabled:opacity-40'
+
+/*
+ * The poll interval as a choice of sensible steps rather than a number of seconds to type
+ * (critique F28): nobody thinks of "every 300", and a typed 301 was as valid as it was pointless.
+ * Bounded by Probe.MinPollIntervalSeconds / MaxPollIntervalSeconds (15 s – 1 day), which the API
+ * still validates. A stored value that is not one of these (set through the API) is kept as an
+ * extra option, so opening the editor never silently changes it.
+ */
+const POLL_INTERVAL_STEPS: readonly number[] = [15, 30, 60, 120, 300, 600, 900, 1800, 3600, 21_600, 43_200, 86_400]
+
+/** Probe.MinFailureThreshold..MaxFailureThreshold, offered as a choice so the field says what the number means. */
+const FAILURE_THRESHOLD_STEPS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 /**
  * The probe admin page: every probe, sectioned and ordered exactly as the dashboard lays them out
@@ -89,6 +111,28 @@ export function AdminProbesPage() {
   const isEditingARow = sections.some((section) =>
     section.rows.some((row) => rowKey(section, row) === editingKey),
   )
+  const create = useCreateFormToggle({
+    isEmpty: probes.isSuccess && allProbes.length === 0,
+    firstFieldId: 'probe-name',
+    buttonId: 'new-probe-button',
+  })
+
+  /** The "Position" select: straight to `index` (0-based) within the section. */
+  function moveTo(section: ProbeSection, probeId: string, index: number) {
+    const sectionIds = section.rows.map((row) => row.probe.id)
+    const allIds = section.kind === 'group' ? sectionIds : allProbes.map((probe) => probe.id)
+    const next = moveToPosition(allIds, sectionIds, probeId, index)
+
+    if (next === null) {
+      return
+    }
+
+    if (section.kind === 'group') {
+      setMembers.mutate({ id: section.id, probeIds: next })
+    } else {
+      reorder.mutate(next)
+    }
+  }
 
   function move(section: ProbeSection, probeId: string, direction: -1 | 1) {
     const sectionIds = section.rows.map((row) => row.probe.id)
@@ -126,7 +170,7 @@ export function AdminProbesPage() {
           Manage groups
         </Link>
         {isEditingARow ? null : (
-          <button type="button" onClick={jumpToAddForm} className={BUTTON_PRIMARY}>
+          <button id={create.buttonId} type="button" onClick={create.open} className={BUTTON_PRIMARY}>
             <Plus aria-hidden="true" size={16} strokeWidth={2.25} />
             New probe
           </button>
@@ -143,6 +187,7 @@ export function AdminProbesPage() {
             confirmingDeleteKey={confirmingDeleteKey}
             groups={allGroups}
             onMove={(probeId, direction) => move(section, probeId, direction)}
+            onMoveTo={(probeId, index) => moveTo(section, probeId, index)}
             onEdit={(key) => {
               setConfirmingDeleteKey(null)
               setEditingKey((current) => (current === key ? null : key))
@@ -159,18 +204,14 @@ export function AdminProbesPage() {
       {/*
         Not rendered while a row is being edited: ProbeForm's inputs carry fixed ids, so two at
         once would hand both "Name" labels to whichever input came first, and an add form below
-        an open editor is a second thing to type into that nobody asked for.
+        an open editor is a second thing to type into that nobody asked for. Collapsed unless the
+        list is empty or "New probe" opened it (critique F27).
       */}
-      {isEditingARow ? null : <ProbeForm key="new-probe" probe={null} groups={allGroups} variant="card" onDoneEditing={() => undefined} />}
+      {isEditingARow || !create.isOpen ? null : (
+        <ProbeForm key="new-probe" probe={null} groups={allGroups} variant="card" onDoneEditing={create.close} />
+      )}
     </>
   )
-}
-
-/** "New probe" in the header: the add form is at the bottom of what can be a long page. */
-function jumpToAddForm() {
-  const name = document.getElementById('probe-name')
-  name?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  name?.focus({ preventScroll: true })
 }
 
 function rowKey(section: ProbeSection, row: ProbeSectionRow): string {
@@ -183,6 +224,7 @@ function ProbeSectionPanel({
   confirmingDeleteKey,
   groups,
   onMove,
+  onMoveTo,
   onEdit,
   onDoneEditing,
   onAskDelete,
@@ -193,6 +235,7 @@ function ProbeSectionPanel({
   confirmingDeleteKey: string | null
   groups: ProbeGroup[]
   onMove: (probeId: string, direction: -1 | 1) => void
+  onMoveTo: (probeId: string, index: number) => void
   onEdit: (key: string) => void
   onDoneEditing: () => void
   onAskDelete: (key: string) => void
@@ -202,7 +245,12 @@ function ProbeSectionPanel({
     <AdminSection
       id={`probe-section-${section.id}`}
       heading={section.heading}
-      meta={section.kind === 'group' ? countOf(section.rows.length, 'probe') : 'Not in any group'}
+      meta={
+        <span className="flex items-center gap-3">
+          {section.kind === 'group' ? countOf(section.rows.length, 'probe') : 'Not in any group'}
+          <PauseAllButton section={section} />
+        </span>
+      }
     >
       {section.rows.length === 0 ? (
         <p className={EMPTY_STATE}>
@@ -234,7 +282,9 @@ function ProbeSectionPanel({
                   isEditing={editingKey === key}
                   isConfirmingDelete={confirmingDeleteKey === key}
                   groups={groups}
+                  sectionSize={section.rows.length}
                   onMove={(direction) => onMove(row.probe.id, direction)}
+                  onMoveTo={(target) => onMoveTo(row.probe.id, target)}
                   onEdit={() => onEdit(key)}
                   onDoneEditing={onDoneEditing}
                   onAskDelete={() => onAskDelete(key)}
@@ -249,6 +299,56 @@ function ProbeSectionPanel({
   )
 }
 
+/**
+ * "Pause all" / "Resume all" for one section (critique F40): at forty probes, a maintenance window
+ * on one host was forty presses. One request per probe, since there is no bulk endpoint and a
+ * section is rarely more than a dozen; a probe that is also in another group is paused there too,
+ * because pausing is a property of the probe, not of the row. Resume when every probe in the
+ * section is already paused, Pause otherwise (it pauses only the ones still running).
+ */
+function PauseAllButton({ section }: { section: ProbeSection }) {
+  const setPaused = useSetProbePaused()
+  const [isPending, setIsPending] = useState(false)
+  const probes = section.rows.map((row) => row.probe)
+
+  if (probes.length < 2) {
+    return null
+  }
+
+  const allPaused = probes.every((probe) => probe.isPaused)
+  const targets = probes.filter((probe) => probe.isPaused === allPaused)
+
+  async function run() {
+    setIsPending(true)
+
+    try {
+      await Promise.all(targets.map((probe) => setPaused.mutateAsync({ id: probe.id, isPaused: !allPaused })))
+    } catch {
+      // The rows show what did and did not change once the list refetches; there is no partial
+      // state here to undo.
+    } finally {
+      setIsPending(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void run()}
+      disabled={isPending}
+      aria-label={`${allPaused ? 'Resume all' : 'Pause all'} in ${section.heading}`}
+      className={ROW_TEXT_BUTTON}
+    >
+      {allPaused ? (
+        <Play aria-hidden="true" size={14} strokeWidth={2} />
+      ) : (
+        <Pause aria-hidden="true" size={14} strokeWidth={2} />
+      )}
+      {allPaused ? 'Resume all' : 'Pause all'}
+    </button>
+  )
+}
+
 function ProbeRow({
   row,
   position,
@@ -257,7 +357,9 @@ function ProbeRow({
   isEditing,
   isConfirmingDelete,
   groups,
+  sectionSize,
   onMove,
+  onMoveTo,
   onEdit,
   onDoneEditing,
   onAskDelete,
@@ -270,7 +372,9 @@ function ProbeRow({
   isEditing: boolean
   isConfirmingDelete: boolean
   groups: ProbeGroup[]
+  sectionSize: number
   onMove: (direction: -1 | 1) => void
+  onMoveTo: (index: number) => void
   onEdit: () => void
   onDoneEditing: () => void
   onAskDelete: () => void
@@ -283,12 +387,15 @@ function ProbeRow({
   const state = probe.isPaused ? 'paused' : probe.status
   const editorId = `probe-editor-${probe.id}`
   const confirmId = `probe-confirm-delete-${probe.id}`
+  const moreId = `probe-more-${probe.id}`
+  const [isMoreOpen, setIsMoreOpen] = useState(false)
+  const pollTitle = probe.isPaused ? 'Unpause it first' : pollProbe.isPending ? 'Polling…' : undefined
 
   return (
     <li className={ROW}>
       <div className={`${ROW_GRID} ${ROW_CELLS} ${isEditing ? 'bg-bg' : (ROW_TINT[state] ?? '')}`}>
-        <span className="mono col-start-1 row-start-1 text-right text-[13px] text-muted lg:col-start-auto lg:row-start-auto">
-          {String(position).padStart(2, '0')}
+        <span className="col-start-1 row-start-1 flex justify-end lg:col-start-auto lg:row-start-auto">
+          <PositionSelect name={probe.name} position={position} count={sectionSize} onMoveTo={onMoveTo} />
         </span>
         <span className="col-start-3 row-start-1 flex lg:col-start-auto lg:row-start-auto">
           <StatusChip state={state} />
@@ -307,12 +414,17 @@ function ProbeRow({
           ) : null}
         </span>
         {/* One line under the name below lg; three cells of the grid at lg (`contents`). */}
+        {/*
+          The target wraps below lg rather than truncating (critique F42): on a phone a long URL
+          lost exactly the part — the path — that told two probes of one host apart, and a title
+          tooltip is no help where nothing hovers. At lg it truncates to keep the row one line.
+        */}
         <span className="col-span-2 col-start-2 flex min-w-0 gap-1.5 text-[13px] text-muted lg:contents">
           <span>{PROBE_KIND_SHORT[probe.kind]}</span>
           <span aria-hidden="true" className="lg:hidden">
             ·
           </span>
-          <span className="mono min-w-0 truncate" title={probeTarget(probe)}>
+          <span className="mono min-w-0 break-all lg:truncate lg:break-normal" title={probeTarget(probe)}>
             {probeTarget(probe)}
           </span>
           <span aria-hidden="true" className="lg:hidden">
@@ -327,40 +439,96 @@ function ProbeRow({
             isLast={isLast}
             onMove={onMove}
           />
-          <IconButton
-            icon={Pencil}
-            label={`Edit ${probe.name}`}
-            title="Edit"
-            onClick={onEdit}
-            aria-expanded={isEditing}
-            aria-controls={isEditing ? editorId : undefined}
-          />
-          <IconButton
-            icon={RefreshCw}
-            label={`Poll ${probe.name} now`}
-            title={probe.isPaused ? 'Poll now — unpause first' : pollProbe.isPending ? 'Polling…' : 'Poll now'}
-            onClick={() => pollProbe.mutate(probe.id)}
-            disabled={probe.isPaused || pollProbe.isPending}
-            isBusy={pollProbe.isPending}
-          />
-          <IconButton
-            icon={probe.isPaused ? Play : Pause}
-            label={probe.isPaused ? `Unpause ${probe.name}` : `Pause ${probe.name}`}
-            title={probe.isPaused ? 'Unpause' : 'Pause'}
-            onClick={() => setPaused.mutate({ id: probe.id, isPaused: !probe.isPaused })}
-            disabled={setPaused.isPending}
-          />
-          <IconButton
-            icon={Trash2}
-            tone="danger"
-            label={`Delete ${probe.name}`}
-            title="Delete"
-            onClick={onAskDelete}
-            aria-expanded={isConfirmingDelete}
-            aria-controls={isConfirmingDelete ? confirmId : undefined}
-          />
+          {/*
+            Desktop: every action on the row, Poll now and Pause as words. Phone: ↑ ↓ stay (the
+            one action a list page is for), the rest go behind a labelled "More" that opens them
+            as a strip of worded buttons under the row (critique F22) — six 40px targets in a
+            412px row left no room for names, and the names were tooltips.
+          */}
+          <span className="hidden items-center lg:flex">
+            <IconButton
+              icon={Pencil}
+              label={`Edit ${probe.name}`}
+              title="Edit"
+              onClick={onEdit}
+              aria-expanded={isEditing}
+              aria-controls={isEditing ? editorId : undefined}
+            />
+            <PollNowButton probe={probe} isPending={pollProbe.isPending} title={pollTitle} onPoll={() => pollProbe.mutate(probe.id)} />
+            <PauseButton probe={probe} isPending={setPaused.isPending} onToggle={() => setPaused.mutate({ id: probe.id, isPaused: !probe.isPaused })} />
+            <IconButton
+              icon={Trash2}
+              tone="danger"
+              label={`Delete ${probe.name}`}
+              title="Delete"
+              onClick={onAskDelete}
+              aria-expanded={isConfirmingDelete}
+              aria-controls={isConfirmingDelete ? confirmId : undefined}
+            />
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsMoreOpen((open) => !open)}
+            aria-expanded={isMoreOpen}
+            aria-controls={isMoreOpen ? moreId : undefined}
+            aria-label={`More actions for ${probe.name}`}
+            className={`${ROW_TEXT_BUTTON} aria-expanded:border-line-strong aria-expanded:bg-bg aria-expanded:text-text lg:hidden`}
+          >
+            <Ellipsis aria-hidden="true" size={16} strokeWidth={2} />
+            More
+          </button>
         </span>
       </div>
+      {isMoreOpen ? (
+        <div id={moreId} className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-bg px-3.5 py-2.5 lg:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              setIsMoreOpen(false)
+              onEdit()
+            }}
+            aria-label={`Edit ${probe.name}`}
+            className={BUTTON_SECONDARY}
+          >
+            <Pencil aria-hidden="true" size={14} strokeWidth={2} />
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={() => pollProbe.mutate(probe.id)}
+            disabled={probe.isPaused || pollProbe.isPending}
+            aria-busy={pollProbe.isPending || undefined}
+            title={pollTitle}
+            aria-label={`Poll now: ${probe.name}`}
+            className={BUTTON_SECONDARY}
+          >
+            <RefreshCw aria-hidden="true" size={14} strokeWidth={2} className={pollProbe.isPending ? 'motion-safe:animate-spin' : undefined} />
+            Poll now
+          </button>
+          <button
+            type="button"
+            onClick={() => setPaused.mutate({ id: probe.id, isPaused: !probe.isPaused })}
+            disabled={setPaused.isPending}
+            aria-label={`${probe.isPaused ? 'Unpause' : 'Pause'} ${probe.name}`}
+            className={BUTTON_SECONDARY}
+          >
+            {probe.isPaused ? <Play aria-hidden="true" size={14} strokeWidth={2} /> : <Pause aria-hidden="true" size={14} strokeWidth={2} />}
+            {probe.isPaused ? 'Unpause' : 'Pause'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsMoreOpen(false)
+              onAskDelete()
+            }}
+            aria-label={`Delete ${probe.name}`}
+            className={`${BUTTON_SECONDARY} text-down hover:border-down`}
+          >
+            <Trash2 aria-hidden="true" size={14} strokeWidth={2} />
+            Delete
+          </button>
+        </div>
+      ) : null}
       {/*
         A strip under the row rather than buttons swapped into the action cell: the cell is a fixed
         216px so the columns line up, and the question needs room to say that a probe in several
@@ -401,6 +569,53 @@ function ProbeRow({
   )
 }
 
+
+/**
+ * "Poll now" as a word on the desktop row (critique F22). The visible words lead the accessible
+ * name ("Poll now: NAS") so a voice user who says what they see reaches it (WCAG 2.5.3).
+ */
+function PollNowButton({
+  probe,
+  isPending,
+  title,
+  onPoll,
+}: {
+  probe: Probe
+  isPending: boolean
+  title: string | undefined
+  onPoll: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onPoll}
+      disabled={probe.isPaused || isPending}
+      aria-busy={isPending || undefined}
+      title={title}
+      aria-label={`Poll now: ${probe.name}`}
+      className={ROW_TEXT_BUTTON}
+    >
+      <RefreshCw aria-hidden="true" size={14} strokeWidth={2} className={isPending ? 'motion-safe:animate-spin' : undefined} />
+      Poll now
+    </button>
+  )
+}
+
+/** "Pause" / "Unpause" as a word on the desktop row; named "Pause NAS", visible word first. */
+function PauseButton({ probe, isPending, onToggle }: { probe: Probe; isPending: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={isPending}
+      aria-label={`${probe.isPaused ? 'Unpause' : 'Pause'} ${probe.name}`}
+      className={ROW_TEXT_BUTTON}
+    >
+      {probe.isPaused ? <Play aria-hidden="true" size={14} strokeWidth={2} /> : <Pause aria-hidden="true" size={14} strokeWidth={2} />}
+      {probe.isPaused ? 'Unpause' : 'Pause'}
+    </button>
+  )
+}
 
 /**
  * Adds a probe (`variant="card"`, the panel at the bottom of the page) or edits one
@@ -565,10 +780,18 @@ function ProbeForm({
           setCredentialUsername('')
           setSecret('')
           setReplaceCredential(true)
+          // The new row is the confirmation; the card form folds away (critique F27).
+          onDoneEditing()
         },
       },
     )
   }
+
+  // A stored interval outside the steps (set through the API) stays selectable rather than being
+  // silently rounded the first time the editor is opened.
+  const intervalOptions = POLL_INTERVAL_STEPS.includes(pollIntervalSeconds)
+    ? POLL_INTERVAL_STEPS
+    : [...POLL_INTERVAL_STEPS, pollIntervalSeconds].toSorted((a, b) => a - b)
 
   return (
     <form
@@ -577,7 +800,7 @@ function ProbeForm({
       className={isInline ? INLINE_FORM : CARD_FORM}
     >
       <Heading id="probe-form-heading" className={isInline ? 'text-[14px] font-semibold' : 'text-[15px] font-semibold'}>
-        {isEditing ? `Edit ${probe.name}` : 'Add a probe'}
+        {isEditing ? `Edit ${probe.name}` : 'New probe'}
       </Heading>
       {isEditing ? (
         <p className="text-[14px] text-muted">Kind: {PROBE_KIND_LABEL[probe.kind]} — cannot be changed after creation.</p>
@@ -646,8 +869,9 @@ function ProbeForm({
           )
         ) : (
           <p className="flex flex-col gap-1">
+            {/* Not "Host" (critique F28): for an HTTP probe it is only the server part of the URL. */}
             <label htmlFor="probe-host" className={FIELD_LABEL}>
-              Host
+              Host name or IP address
             </label>
             <input
               id="probe-host"
@@ -681,38 +905,40 @@ function ProbeForm({
         )}
         <p className="flex flex-col gap-1">
           <label htmlFor="probe-poll-interval" className={FIELD_LABEL}>
-            Poll interval (seconds)
+            Check every
           </label>
-          <input
+          <select
             id="probe-poll-interval"
             name="pollIntervalSeconds"
-            type="number"
-            // Probe.MinPollIntervalSeconds / MaxPollIntervalSeconds — the API still validates;
-            // these only stop the browser submitting a value it would reject.
-            min={15}
-            max={86400}
-            required
             value={pollIntervalSeconds}
             onChange={(event) => setPollIntervalSeconds(Number(event.target.value))}
             className={FIELD_INPUT}
-          />
+          >
+            {intervalOptions.map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {formatDuration(seconds)}
+              </option>
+            ))}
+          </select>
         </p>
         <p className="flex flex-col gap-1">
+          {/* "Failure threshold" said nothing about what crossing it does (critique F28). */}
           <label htmlFor="probe-failure-threshold" className={FIELD_LABEL}>
-            Failure threshold
+            Mark down after
           </label>
-          <input
+          <select
             id="probe-failure-threshold"
             name="failureThreshold"
-            type="number"
-            // Probe.MinFailureThreshold / MaxFailureThreshold.
-            min={1}
-            max={10}
-            required
             value={failureThreshold}
             onChange={(event) => setFailureThreshold(Number(event.target.value))}
             className={FIELD_INPUT}
-          />
+          >
+            {FAILURE_THRESHOLD_STEPS.map((count) => (
+              <option key={count} value={count}>
+                {count === 1 ? '1 failed check' : `${String(count)} failed checks in a row`}
+              </option>
+            ))}
+          </select>
         </p>
       </div>
       {isHttp ? (
@@ -746,6 +972,15 @@ function ProbeForm({
               className={FIELD_INPUT}
             />
           </p>
+          {/*
+            The address the fields add up to (critique F28): host, path and the HTTPS box are three
+            separate controls, and the URL they make was only visible after saving, in the row.
+          */}
+          {host.trim() !== '' ? (
+            <p className="text-[13px] text-muted">
+              Requests <span className="mono break-all text-text">{`${useHttps ? 'https' : 'http'}://${host.trim()}/${path.trim().replace(/^\/+/, '')}`}</span>
+            </p>
+          ) : null}
           <p className="flex flex-col gap-1">
             <label htmlFor="probe-http-timeout" className={FIELD_LABEL}>
               Timeout (seconds)
@@ -767,7 +1002,7 @@ function ProbeForm({
                 type="checkbox"
                 checked={useHttps}
                 onChange={(event) => setUseHttps(event.target.checked)}
-                className="size-4 rounded border-line"
+                className={CHECKBOX}
               />
               Use HTTPS
             </label>
@@ -778,7 +1013,7 @@ function ProbeForm({
                 type="checkbox"
                 checked={ignoreCertificateErrors}
                 onChange={(event) => setIgnoreCertificateErrors(event.target.checked)}
-                className="size-4 rounded border-line"
+                className={CHECKBOX}
               />
               Skip certificate validation (self-signed certificates)
             </label>
@@ -801,7 +1036,7 @@ function ProbeForm({
                 type="checkbox"
                 checked={expectedStatusCodeNegate}
                 onChange={(event) => setExpectedStatusCodeNegate(event.target.checked)}
-                className="size-4 rounded border-line"
+                className={CHECKBOX}
               />
               Treat that status code as unexpected instead
             </label>
@@ -825,7 +1060,7 @@ function ProbeForm({
                     type="checkbox"
                     checked={expectedBodyTextNegate}
                     onChange={(event) => setExpectedBodyTextNegate(event.target.checked)}
-                    className="size-4 rounded border-line"
+                    className={CHECKBOX}
                   />
                   Treat that body text as unexpected instead
                 </label>
@@ -921,7 +1156,7 @@ function ProbeForm({
                   type="checkbox"
                   checked={groupIds.includes(group.id)}
                   onChange={() => toggleGroup(group.id)}
-                  className="size-4 rounded border-line accent-current"
+                  className={CHECKBOX}
                 />
                 {group.name}
               </label>
@@ -932,13 +1167,12 @@ function ProbeForm({
       {mutation.isError ? <p role="alert" className={ALERT}>{problemDetail(mutation.error) ?? 'Could not save the probe. Try again.'}</p> : null}
       <p className="flex gap-2">
         <button type="submit" disabled={mutation.isPending} className={BUTTON_PRIMARY}>
-          {isEditing ? 'Save' : 'Add probe'}
+          {isEditing ? 'Save changes' : 'Add probe'}
         </button>
-        {isEditing ? (
-          <button type="button" onClick={onDoneEditing} className={BUTTON_SECONDARY}>
-            Cancel
-          </button>
-        ) : null}
+        {/* The card form has a Cancel too now that it opens on demand (critique F27). */}
+        <button type="button" onClick={onDoneEditing} className={BUTTON_SECONDARY}>
+          Cancel
+        </button>
       </p>
     </form>
   )

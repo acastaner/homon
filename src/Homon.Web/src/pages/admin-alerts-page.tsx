@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Minus } from 'lucide-react'
 
 import {
   ALERT,
@@ -17,9 +16,10 @@ import {
 } from '@/components/admin-classes'
 import { AdminPageHeader } from '@/components/admin-page-header'
 import { AdminSection } from '@/components/admin-section'
-import { IconButton } from '@/components/icon-button'
 import { Stamp } from '@/components/stamp'
 import { StatusChip } from '@/components/status-chip'
+import { Switch } from '@/components/switch'
+import { UnsavedMarker } from '@/components/unsaved-marker'
 import { countOf } from '@/lib/admin-summary'
 import {
   formatDuration,
@@ -33,6 +33,7 @@ import {
 import { problemDetail } from '@/lib/api'
 import { formatTempoDay } from '@/lib/tempo'
 import { useDocumentTitle, pageTitle } from '@/lib/use-document-title'
+import { useUnsavedChangesGuard } from '@/lib/use-unsaved-changes-guard'
 
 /*
  * One grid for the history's head and rows, so they line up. Below `lg` a row folds as the other
@@ -66,9 +67,12 @@ export function AdminAlertsPage() {
   // pre-filled, because the API never returns it.
   const [replaceKey, setReplaceKey] = useState(true)
   const showKeyInput = !hasStoredKey || replaceKey
+  // The settings the form was last filled from. Until the fill below has run for the current
+  // data, the inputs still hold their defaults, which must not read as unsaved edits.
+  const [filledFrom, setFilledFrom] = useState<typeof settings.data>(undefined)
 
   // Fills the form once the stored settings load, and again after each save (every save moves
-  // `updatedAt`), which also puts the key input back to "A key is already set."
+  // `updatedAt`), which also puts the key input back to "Resend API key: set".
   useEffect(() => {
     if (settings.data) {
       setIsEnabled(settings.data.isEnabled)
@@ -77,6 +81,7 @@ export function AdminAlertsPage() {
       setRecipients(settings.data.recipients)
       setApiKey('')
       setReplaceKey(!settings.data.hasApiKey)
+      setFilledFrom(settings.data)
     }
   }, [settings.data])
 
@@ -118,6 +123,22 @@ export function AdminAlertsPage() {
   }
 
   const current = settings.data ?? null
+
+  // Unsaved edits (critique F31): anything that differs from what is stored, a key typed or a
+  // removal pending (Replace with nothing removes the key on save), and an address typed into
+  // "Add recipient" but never added — the easiest of all to lose, since Add looks like a save.
+  const isDirty =
+    current !== null &&
+    filledFrom === current &&
+    (isEnabled !== current.isEnabled ||
+      fromAddress !== current.fromAddress ||
+      fromName !== current.fromName ||
+      recipients.join('\n') !== current.recipients.join('\n') ||
+      newRecipient.trim() !== '' ||
+      (showKeyInput && apiKey.trim() !== '') ||
+      (hasStoredKey && replaceKey))
+  // Off while a save is in flight, as in the page editor: that work is being stored.
+  useUnsavedChangesGuard(isDirty && !saveSettings.isPending)
   const isReady = current !== null && current.hasApiKey && current.fromAddress.length > 0 && current.recipients.length > 0
   const rows = deliveries.data ?? []
 
@@ -158,7 +179,8 @@ export function AdminAlertsPage() {
                   {' · '}
                   {countOf(current.recipients.length, 'recipient')}
                   {' · '}
-                  {current.hasApiKey ? 'Resend key set' : 'no Resend key'}
+                  {/* "Resend" alone read as the verb (critique F33); it is the email service. */}
+                  {current.hasApiKey ? 'Resend API key set' : 'no Resend API key'}
                 </span>
               </li>
             </ul>
@@ -169,20 +191,13 @@ export function AdminAlertsPage() {
         <h2 id="alerts-form-heading" className="text-[15px] font-semibold">
           Email settings
         </h2>
-        <div className="flex flex-col gap-1">
-          <label className="flex items-center gap-2 text-[14px] text-text">
-            <input
-              type="checkbox"
-              checked={isEnabled}
-              onChange={(event) => setIsEnabled(event.target.checked)}
-              className="size-4 rounded border-line"
-            />
-            Send alert emails
-          </label>
-          <span className="text-[13px] text-muted">
-            When off, nothing is mailed; events are still listed below as skipped.
-          </span>
-        </div>
+        <Switch
+          id="alerts-enabled"
+          checked={isEnabled}
+          onChange={setIsEnabled}
+          label="Send alert emails"
+          hint="When off, nothing is mailed; events are still listed below as skipped."
+        />
         <div className="flex flex-col gap-1">
           {showKeyInput ? (
             <>
@@ -214,9 +229,12 @@ export function AdminAlertsPage() {
               ) : null}
             </>
           ) : (
-            <p className="text-[14px] text-muted">
-              A key is already set.{' '}
-              <button type="button" onClick={() => setReplaceKey(true)} className={`${BUTTON_SECONDARY} ml-1`}>
+            // Says which key, and that it is stored rather than shown (critique F33).
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]">
+              <span>
+                <span className={FIELD_LABEL}>Resend API key:</span> <span className="text-muted">set, never shown</span>
+              </span>
+              <button type="button" onClick={() => setReplaceKey(true)} className={BUTTON_SECONDARY}>
                 Replace key
               </button>
             </p>
@@ -264,12 +282,15 @@ export function AdminAlertsPage() {
                   className="flex items-center gap-x-3 border-t border-line px-3 py-1.5 first:border-t-0"
                 >
                   <span className="mono min-w-0 flex-1 truncate text-[13.5px]">{address}</span>
-                  <IconButton
-                    icon={Minus}
-                    tone="danger"
-                    label={`Remove ${address}`}
+                  {/* A word, not a bare "−" that read as a list bullet (critique F34). */}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${address}`}
                     onClick={() => setRecipients(recipients.filter((existing) => existing !== address))}
-                  />
+                    className={`${BUTTON_SECONDARY} border-transparent text-muted hover:border-down hover:bg-down-bg hover:text-down`}
+                  >
+                    Remove
+                  </button>
                 </li>
               ))}
             </ul>
@@ -299,10 +320,11 @@ export function AdminAlertsPage() {
             {problemDetail(saveSettings.error) ?? 'Could not save the alert settings. Try again.'}
           </p>
         ) : null}
-        <p>
+        <p className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={saveSettings.isPending} className={BUTTON_PRIMARY}>
             Save alert settings
           </button>
+          <UnsavedMarker isDirty={isDirty} />
         </p>
       </form>
       <AdminSection

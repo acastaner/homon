@@ -75,7 +75,7 @@ describe('RefreshIndicator', () => {
       </>,
     )
 
-    expect(await screen.findByText(/refreshed \d+ s ago/)).toBeInTheDocument()
+    expect(await screen.findByText(/refreshed (just now|\d+ s ago)/)).toBeInTheDocument()
   })
 
   it('clicking Refresh refetches', async () => {
@@ -88,7 +88,7 @@ describe('RefreshIndicator', () => {
       </>,
     )
 
-    await screen.findByText(/refreshed \d+ s ago/)
+    await screen.findByText(/refreshed (just now|\d+ s ago)/)
 
     const statusCallsBefore = calls.filter((call) => call.path === '/api/v1/status').length
 

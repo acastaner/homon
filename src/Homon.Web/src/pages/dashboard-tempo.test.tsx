@@ -163,7 +163,7 @@ describe('DashboardPage, the Tempo section among the others', () => {
     renderWithProviders(<DashboardPage />)
 
     await screen.findByRole('region', { name: 'Hosts' })
-    await user.click(screen.getByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Reorder sections' }))
     await user.click(screen.getByRole('button', { name: 'Move Links up' }))
 
     const stored = JSON.parse(window.localStorage.getItem(SECTION_ORDER_STORAGE_KEY)!) as string[]
@@ -176,7 +176,7 @@ describe('DashboardPage, the Tempo section among the others', () => {
     renderWithProviders(<DashboardPage />)
     await screen.findByRole('region', { name: 'Tempo' })
 
-    await user.click(screen.getByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Reorder sections' }))
     expect(screen.getByRole('button', { name: 'Move Tempo up' })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Move Tempo down' }))

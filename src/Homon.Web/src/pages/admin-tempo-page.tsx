@@ -7,6 +7,7 @@ import {
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
   CARD_FORM,
+  CHECKBOX,
   COLUMN_HEAD,
   EMPTY_STATE,
   FIELDSET,
@@ -21,6 +22,7 @@ import {
 import { AdminPageHeader } from '@/components/admin-page-header'
 import { AdminSection } from '@/components/admin-section'
 import { StatusChip } from '@/components/status-chip'
+import { Switch } from '@/components/switch'
 import { TempoSwatch } from '@/components/tempo-swatch'
 import { useAlertSettings } from '@/lib/alerts'
 import { problemDetail } from '@/lib/api'
@@ -92,10 +94,20 @@ export function AdminTempoPage() {
         title="Tempo"
         description="The EDF Tempo tariff colour, for households on that contract. Off by default; when off, the dashboard shows nothing."
       >
+        {/*
+          Why Fetch now is off, said where the button is (critique F35): a disabled control with no
+          reason reads as broken. Only once the settings have loaded, so it never flashes.
+        */}
+        {settings.isSuccess && !isSavedOn ? (
+          <span id="tempo-fetch-hint" className="text-[13px] text-muted">
+            Switch Tempo on and save to fetch.
+          </span>
+        ) : null}
         <button
           type="button"
           onClick={() => fetchNow.mutate()}
           disabled={!isSavedOn || fetchNow.isPending}
+          aria-describedby={settings.isSuccess && !isSavedOn ? 'tempo-fetch-hint' : undefined}
           className={BUTTON_SECONDARY}
         >
           <RefreshCw
@@ -120,7 +132,8 @@ export function AdminTempoPage() {
       <AdminSection
         id="tempo-last-fetch"
         heading="Last fetch"
-        meta={<span className="hidden lg:inline">Polled from 10:30 to 18:00, Paris time, until tomorrow is announced</span>}
+        // On a phone too (critique F36): when Homon looks is the one thing this section cannot show.
+        meta="Polled from 10:30 to 18:00, Paris time, until tomorrow is announced"
       >
         {settings.isSuccess && lastFetch === null ? (
           <p className={EMPTY_STATE}>
@@ -146,25 +159,8 @@ export function AdminTempoPage() {
         <h2 id="tempo-form-heading" className="text-[15px] font-semibold">
           Settings
         </h2>
-        {/*
-          A native checkbox with role="switch" (OQ-12): keyboard-operable with no custom handling, and
-          named by its label. Visually hidden; the track beside it is drawn from its state through
-          `peer-*`, and its focus ring is drawn on the track.
-        */}
-        <label className="flex min-h-10 w-fit cursor-pointer items-center gap-3">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={isEnabled}
-            onChange={(event) => setIsEnabled(event.target.checked)}
-            className="peer sr-only"
-          />
-          <span
-            aria-hidden="true"
-            className="relative h-5 w-9 shrink-0 rounded-full border border-line-strong bg-bg transition-colors peer-checked:border-text peer-checked:bg-text peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-text after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-muted after:transition-transform peer-checked:after:translate-x-4 peer-checked:after:bg-bg motion-reduce:transition-none motion-reduce:after:transition-none"
-          />
-          <span className="text-[13px] font-medium">Show Tempo on the dashboard</span>
-        </label>
+        {/* The shared on/off control (critique F24); OQ-12's native role="switch" lives there now. */}
+        <Switch checked={isEnabled} onChange={setIsEnabled} label="Show Tempo on the dashboard" />
         {/* `min-w-0`: a fieldset's default minimum width is its content's (as on the Alerts page). */}
         <fieldset className={`${FIELDSET} min-w-0`}>
           <legend className={LEGEND}>Email me when tomorrow is</legend>
@@ -175,16 +171,20 @@ export function AdminTempoPage() {
                   type="checkbox"
                   checked={alertColours.includes(colour)}
                   onChange={(event) => toggleColour(colour, event.target.checked)}
-                  className="size-4 accent-text"
+                  className={CHECKBOX}
                 />
                 <TempoSwatch colour={colour} />
                 {TEMPO_COLOUR_WORD[colour]}
               </label>
             ))}
           </div>
-          {/* Dropped on a phone, as drawn: the fieldset's legend already says what it does. */}
-          <p className="hidden text-[13px] text-muted lg:block">
+          {/*
+            On a phone too (critique F36; the design dropped it there). While the switch is off it
+            also says the choices wait for it (F35): they are kept, but nothing is sent.
+          */}
+          <p className="text-[13px] text-muted">
             One email per announced day, sent to the Alerts recipients as soon as the colour is known.
+            {isEnabled ? null : ' Applies once Tempo is switched on.'}
           </p>
         </fieldset>
         {/*

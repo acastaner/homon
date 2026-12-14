@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { apiFetch } from '@/lib/api'
+import { CLOCK } from '@/lib/format-clock'
 
 /** Mirrors the TempoColour enum in Homon.Domain/Tempo/TempoColour.cs. */
 export type TempoColour = 'blue' | 'white' | 'red'
@@ -123,8 +124,7 @@ export function formatParisStamp(iso: string, now: Date = new Date()): string {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
+    ...CLOCK,
     ...(parisYear(date) !== parisYear(now) ? { year: 'numeric' } : {}),
   })
 }

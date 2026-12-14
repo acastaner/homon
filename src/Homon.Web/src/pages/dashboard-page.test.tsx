@@ -185,7 +185,60 @@ describe('DashboardPage', () => {
 
     await screen.findByRole('region', { name: 'Hosts' })
 
-    expect(screen.getByText(/1 up · 0 unstable · 0 down · 0 paused · 100\.00% uptime, 30 days/)).toBeInTheDocument()
+    // A textContent matcher, not a string: the values are their own elements so the down and
+    // unstable counts can carry their status colours (critique F2), and `getByText`'s default only
+    // reads a node's direct text. `<p>` only, so the ancestors that also contain it do not match.
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === 'P' &&
+          /^1 up · 0 unstable · 0 down · 0 paused · 100\.00% uptime, 30 days$/.test(element.textContent ?? ''),
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('leads with a verdict line when everything is up', async () => {
+    stubFetch(statusWithASharedProbe)
+    renderWithProviders(<DashboardPage />)
+
+    await screen.findByRole('region', { name: 'Hosts' })
+
+    expect(screen.getByText('All 1 up')).toBeInTheDocument()
+  })
+
+  it('names each down probe in the verdict, linking to its row, and colours the down count', async () => {
+    stubFetch({
+      ...statusWithASharedProbe,
+      '/api/v1/status': {
+        body: {
+          totals: { up: 1, unstable: 0, down: 1, unknown: 0, paused: 0, uptimePercent: 50 },
+          probes: [
+            { ...probeWithSamples('probe-nas', 'NAS', 'ping'), state: 'down', detail: 'ping: TimedOut' },
+            probeWithSamples('probe-router', 'Router', 'http'),
+          ],
+          groups: [],
+          ungroupedProbeIds: ['probe-router', 'probe-nas'],
+          generatedAt: '2026-01-01T00:00:00Z',
+        },
+      },
+    })
+    renderWithProviders(<DashboardPage />)
+
+    const verdict = await screen.findByText((_, element) => element?.tagName === 'P' && element.textContent === '1 down: NAS')
+    const jump = within(verdict).getByRole('link', { name: 'NAS' })
+    expect(jump).toHaveAttribute('href', '#probe-probe-nas')
+    expect(document.getElementById('probe-row-ungrouped-probe-nas')).not.toBeNull()
+    expect(screen.queryByText(/All \d+ up/)).not.toBeInTheDocument()
+
+    // The stat strip's down value carries the down colour; the zero unstable value does not.
+    const strip = screen.getByText((_, element) => element?.tagName === 'P' && (element.textContent ?? '').endsWith('uptime, 30 days'))
+    expect(within(strip).getAllByText('1').find((node) => node.className.includes('text-down'))).toBeDefined()
+    for (const zero of within(strip).getAllByText('0')) {
+      expect(zero).not.toHaveClass('text-unstable')
+    }
+
+    // Plain words for the reader (critique F5): a ping timeout is "No reply", not "ping: TimedOut".
+    expect(screen.getByText('No reply')).toHaveAttribute('title', 'ping: TimedOut')
   })
 
   it('renders every link opening in a new tab, without leaking a referrer', async () => {
@@ -273,8 +326,8 @@ describe('DashboardPage', () => {
     expect(within(weather).getAllByText(/Clear/).length).toBeGreaterThan(0)
     expect(within(weather).getByText(/Partly cloudy/)).toBeInTheDocument()
     expect(within(weather).getByText(/Rain/)).toBeInTheDocument()
-    expect(within(weather).getByText(/19°C\/11°C/)).toBeInTheDocument()
-    expect(within(weather).getByText(/16°C\/9°C/)).toBeInTheDocument()
+    expect(within(weather).getByText(/19° \/ 11°/)).toBeInTheDocument()
+    expect(within(weather).getByText(/16° \/ 9°/)).toBeInTheDocument()
     expect(within(weather).getByRole('link', { name: 'Open-Meteo.com' })).toHaveAttribute(
       'href',
       'https://open-meteo.com/',
@@ -287,7 +340,7 @@ describe('DashboardPage', () => {
 
     const weather = await screen.findByRole('region', { name: 'Weather · Test location' })
 
-    // Without the unit symbol, deliberately — the 18°C beside it carries it (plan 020, D11).
+    // One high/low format everywhere, no unit symbol: the 18°C beside it carries it (critique F12).
     expect(within(weather).getByText(/20° \/ 12°/)).toBeInTheDocument()
   })
 
@@ -423,7 +476,7 @@ describe('DashboardPage', () => {
 
     expect(screen.queryByRole('button', { name: 'Move Hosts up' })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Reorder sections' }))
     expect(screen.getByRole('button', { name: 'Move Hosts up' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Done' }))
@@ -438,7 +491,7 @@ describe('DashboardPage', () => {
 
     expect(headingOrder()).toEqual(['Hosts', 'Storage', 'Links', 'Weather'])
 
-    await user.click(screen.getByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Reorder sections' }))
     await user.click(screen.getByRole('button', { name: 'Move Weather up' }))
 
     expect(headingOrder()).toEqual(['Hosts', 'Storage', 'Weather', 'Links'])
@@ -466,7 +519,7 @@ describe('DashboardPage', () => {
     renderWithProviders(<DashboardPage />)
     await screen.findByRole('region', { name: 'Hosts' })
 
-    await user.click(screen.getByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Reorder sections' }))
     await user.click(screen.getByRole('button', { name: 'Reset order' }))
 
     expect(headingOrder()).toEqual(['Hosts', 'Storage', 'Links', 'Weather'])
@@ -479,7 +532,7 @@ describe('DashboardPage', () => {
     renderWithProviders(<DashboardPage />)
     await screen.findByRole('region', { name: 'Hosts' })
 
-    await user.click(screen.getByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Reorder sections' }))
     await user.click(screen.getByRole('button', { name: 'Move Weather up' }))
     await user.click(screen.getByRole('button', { name: 'Move Weather down' }))
 
@@ -493,7 +546,7 @@ describe('DashboardPage', () => {
     renderWithProviders(<DashboardPage />)
     await screen.findByRole('region', { name: 'Hosts' })
 
-    await user.click(screen.getByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Reorder sections' }))
 
     expect(screen.getByRole('button', { name: 'Move Hosts up' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Move Hosts down' })).toBeEnabled()
@@ -507,7 +560,7 @@ describe('DashboardPage', () => {
     renderWithProviders(<DashboardPage />)
     await screen.findByRole('region', { name: 'Hosts' })
 
-    await user.click(screen.getByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Reorder sections' }))
 
     expect(window.localStorage.getItem(SECTION_ORDER_STORAGE_KEY)).toBeNull()
     // Nothing to reset yet, so the control says so rather than pretending.
@@ -525,7 +578,7 @@ describe('DashboardPage', () => {
     renderWithProviders(<DashboardPage />)
     await screen.findByRole('region', { name: 'Weather · Test location' })
 
-    await user.click(screen.getByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Reorder sections' }))
 
     expect(screen.getByRole('button', { name: 'Move Weather up' })).toBeInTheDocument()
   })
@@ -537,7 +590,7 @@ describe('DashboardPage', () => {
     await screen.findByRole('region', { name: 'Hosts' })
 
     await user.click(screen.getByRole('button', { name: 'Hosts' }))
-    await user.click(screen.getByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Reorder sections' }))
     await user.click(screen.getByRole('button', { name: 'Move Weather up' }))
 
     // Two keys, two lifetimes: the whole reason plan 019 did not widen plan 018's value.

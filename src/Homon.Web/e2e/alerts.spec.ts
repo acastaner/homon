@@ -58,7 +58,7 @@ test.describe('admin alerts', () => {
     await expect(page.getByRole('list', { name: 'Delivery' })).toContainText('On')
     await expect(page.getByRole('list', { name: 'Delivery' })).toContainText('1 recipient')
     // The key is write-only: once saved, the page offers to replace it and never shows it.
-    await expect(page.getByText('A key is already set.')).toBeVisible()
+    await expect(page.getByText('set, never shown')).toBeVisible()
     await expect(page.getByLabel('Resend API key')).toHaveCount(0)
 
     const startedAt = Date.now() - 2000

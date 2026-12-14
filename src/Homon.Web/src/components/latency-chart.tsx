@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type PointerEvent } from 'react'
 
 import { formatDuration, formatLatency, niceCeiling, type LatencyBucket } from '@/lib/probe-detail'
 import type { ProbeState } from '@/lib/status'
+import { formatClock } from '@/lib/format-clock'
 
 /*
  * The probe page's large latency chart: hand-drawn SVG, like `Sparkline`, because the repo has no
@@ -94,7 +95,7 @@ function axisLatency(ms: number): string {
 }
 
 function clockTime(date: Date): string {
-  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  return formatClock(date)
 }
 
 /** `14:30` while buckets are under an hour wide (the 24 h range), a date otherwise. */
@@ -161,7 +162,17 @@ export function LatencyChart({
   const dataIndexes = kinds.flatMap((kind, index) => (kind === 'data' ? [index] : []))
 
   if (dataIndexes.length === 0) {
-    return <p className="text-[13.5px] text-muted">No successful polls in the last {rangeLabel}.</p>
+    return <p className="text-[13.5px] text-muted">No successful checks in the last {rangeLabel}.</p>
+  }
+
+  // One point in a 224px frame is a dot in an empty box, not a chart (critique F16). Say why there
+  // is nothing to see yet instead; the table under the chart already lists that one check.
+  if (dataIndexes.length === 1) {
+    return (
+      <p className="text-[13.5px] text-muted">
+        Not enough history yet — the chart appears once this probe has been checked a few more times.
+      </p>
+    )
   }
 
   const averageAt = (index: number) => buckets[index].averageLatencyMs ?? 0
@@ -173,7 +184,7 @@ export function LatencyChart({
 
   const summary =
     `Latency over the last ${rangeLabel}: lowest ${formatLatency(lowest)}, highest ${formatLatency(highest)}, latest ${formatLatency(averageAt(latestIndex))}` +
-    (failed > 0 ? `, ${String(failed)} failed polls` : '')
+    (failed > 0 ? `, ${String(failed)} failed checks` : '')
 
   // 10% headroom, so the highest point does not sit on the top gridline; the nice ceiling's finer
   // steps then keep 260 ms under a 300 ms ceiling rather than a 500 ms one that wastes half the height.
@@ -370,19 +381,19 @@ export function LatencyChart({
             <p className="mono text-muted">{bucketSpan(hoveredBucket, bucketSeconds)}</p>
             <p>
               {hoveredBucket.averageLatencyMs === null
-                ? 'No successful polls'
+                ? 'No successful checks'
                 : `Mean ${formatLatency(hoveredBucket.averageLatencyMs)}`}
             </p>
             <p className="text-muted">
-              {`${String(hoveredBucket.polls)} ${hoveredBucket.polls === 1 ? 'poll' : 'polls'}`}
+              {`${String(hoveredBucket.polls)} ${hoveredBucket.polls === 1 ? 'check' : 'checks'}`}
               {hoveredBucket.failures > 0 ? `, ${String(hoveredBucket.failures)} failed` : ''}
             </p>
           </div>
         )}
       </div>
       <figcaption className="text-[12.5px] text-muted">
-        Mean latency per {formatDuration(bucketSeconds)}. A dashed line spans time with no polls; bars along
-        the bottom mark failed polls.
+        Mean latency per {formatDuration(bucketSeconds)}. A dashed line spans time with no checks; bars along
+        the bottom mark failed checks.
       </figcaption>
     </figure>
   )

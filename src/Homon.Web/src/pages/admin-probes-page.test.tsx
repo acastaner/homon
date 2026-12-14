@@ -59,14 +59,18 @@ describe('AdminProbesPage', () => {
     ])
     expect(kindSelect.value).toBe('ping')
 
-    expect((screen.getByLabelText('Failure threshold') as HTMLInputElement).value).toBe('2')
+    const threshold = screen.getByRole('combobox', { name: 'Mark down after' }) as HTMLSelectElement
+    expect(threshold.value).toBe('2')
+    expect(within(threshold).getByRole('option', { selected: true })).toHaveTextContent('2 failed checks in a row')
 
-    // The API's bounds (Probe.cs), so the browser refuses an out-of-range value before the
-    // round trip instead of the user meeting a 400.
-    expect(screen.getByLabelText('Poll interval (seconds)')).toHaveAttribute('min', '15')
-    expect(screen.getByLabelText('Poll interval (seconds)')).toHaveAttribute('max', '86400')
-    expect(screen.getByLabelText('Failure threshold')).toHaveAttribute('min', '1')
-    expect(screen.getByLabelText('Failure threshold')).toHaveAttribute('max', '10')
+    // Plain choices within the API's bounds (Probe.cs: 15 s to 1 day, 1 to 10 failures), so an
+    // out-of-range value cannot be typed in the first place (critique F28).
+    const interval = screen.getByRole('combobox', { name: 'Check every' }) as HTMLSelectElement
+    expect(interval.value).toBe('60')
+    const intervalOptions = within(interval).getAllByRole('option').map((option) => option.textContent)
+    expect(intervalOptions[0]).toBe('15 s')
+    expect(intervalOptions.at(-1)).toBe('1 day')
+    expect(within(threshold).getAllByRole('option')).toHaveLength(10)
   })
 
   it('selecting HTTP reveals the HTTP fieldset; selecting Ping again hides it', async () => {
@@ -93,7 +97,7 @@ describe('AdminProbesPage', () => {
     await waitFor(() => expect(screen.getByLabelText('Name')).toBeInTheDocument())
 
     await user.type(screen.getByLabelText('Name'), 'API')
-    await user.type(screen.getByLabelText('Host'), 'api.test')
+    await user.type(screen.getByLabelText('Host name or IP address'), 'api.test')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'HTTP/HTTPS')
 
     await user.type(screen.getByLabelText('Path'), 'api/health')
@@ -184,7 +188,7 @@ describe('AdminProbesPage', () => {
     await waitFor(() => expect(screen.getByLabelText('Name')).toBeInTheDocument())
 
     await user.type(screen.getByLabelText('Name'), '  NAS  ')
-    await user.type(screen.getByLabelText('Host'), '  nas.local  ')
+    await user.type(screen.getByLabelText('Host name or IP address'), '  nas.local  ')
     await user.click(screen.getByRole('checkbox', { name: 'Hosts' }))
     await user.click(screen.getByRole('button', { name: 'Add probe' }))
 
@@ -248,7 +252,7 @@ describe('AdminProbesPage', () => {
     await waitFor(() => expect(screen.getByText('NAS')).toBeInTheDocument())
     const listFetchesBefore = calls.filter((call) => call.path === '/api/v1/probes').length
 
-    await user.click(screen.getByRole('button', { name: 'Poll NAS now' }))
+    await user.click(screen.getByRole('button', { name: 'Poll now: NAS' }))
 
     await waitFor(() =>
       expect(calls.filter((call) => call.path === '/api/v1/probes').length).toBeGreaterThan(listFetchesBefore),
@@ -270,7 +274,7 @@ describe('AdminProbesPage', () => {
 
     await waitFor(() => expect(screen.getByText('NAS')).toBeInTheDocument())
 
-    expect(screen.getByRole('button', { name: 'Poll NAS now' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Poll now: NAS' })).toBeDisabled()
   })
 
   it("a poll that could not run shows the API's reason under the row", async () => {
@@ -290,7 +294,7 @@ describe('AdminProbesPage', () => {
 
     await waitFor(() => expect(screen.getByText('NAS')).toBeInTheDocument())
 
-    await user.click(screen.getByRole('button', { name: 'Poll NAS now' }))
+    await user.click(screen.getByRole('button', { name: 'Poll now: NAS' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This probe is being polled right now.')
   })
@@ -343,13 +347,13 @@ describe('AdminProbesPage', () => {
 
     // While the kind is ping there is a Host textbox and no reporters request at all — the
     // `enabled` gate in useReporters is what keeps every other case in this file fixture-free.
-    expect(screen.getByLabelText('Host')).toBeInTheDocument()
+    expect(screen.getByLabelText('Host name or IP address')).toBeInTheDocument()
     expect(calls.some((call) => call.path === '/api/v1/reporters')).toBe(false)
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'Message (a reporter pushes to us)')
 
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Reporter' })).toBeInTheDocument())
-    expect(screen.queryByLabelText('Host')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Host name or IP address')).not.toBeInTheDocument()
 
     await user.type(screen.getByLabelText('Name'), 'Clockmaster backup')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Reporter' }), '9H4KQ2VBMTR4WXYZ')
@@ -409,8 +413,9 @@ describe('AdminProbesPage', () => {
         'Hosts',
         'Media',
         'Other',
-        'Add a probe',
       ])
+      // The add form stays folded while there are probes to list (critique F27).
+      expect(screen.queryByRole('form', { name: 'New probe' })).not.toBeInTheDocument()
 
       const hosts = screen.getByRole('region', { name: 'Hosts' })
       expect(within(hosts).getAllByRole('listitem').map((item) => within(item).getAllByRole('link')[0].textContent)).toEqual([
@@ -456,7 +461,7 @@ describe('AdminProbesPage', () => {
       expect(screen.queryByRole('button', { name: 'Add probe' })).not.toBeInTheDocument()
 
       await user.click(within(row).getByRole('button', { name: 'Cancel' }))
-      expect(screen.getByRole('form', { name: 'Add a probe' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'New probe' })).toBeInTheDocument()
     })
 
     it('confirming the delete of a shared probe says it leaves its other groups too', async () => {
@@ -470,6 +475,119 @@ describe('AdminProbesPage', () => {
 
       expect(within(hosts).getByText('Delete NAS? It also leaves Media.')).toBeInTheDocument()
       expect(within(hosts).getByRole('button', { name: 'Confirm delete NAS' })).toBeInTheDocument()
+    })
+  })
+
+  describe('critique fixes', () => {
+    it('the add form is folded when probes exist; New probe opens it with the cursor in Name, Cancel folds it again', async () => {
+      stubFetch(oneProbe)
+      const user = userEvent.setup()
+      renderWithProviders(<AdminProbesPage />)
+
+      await waitFor(() => expect(screen.getByRole('link', { name: 'NAS' })).toBeInTheDocument())
+      expect(screen.queryByRole('form', { name: 'New probe' })).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'New probe' }))
+      const form = screen.getByRole('form', { name: 'New probe' })
+      expect(within(form).getByLabelText('Name')).toHaveFocus()
+
+      await user.click(within(form).getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByRole('form', { name: 'New probe' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'New probe' })).toHaveFocus()
+    })
+
+    it('an empty list shows the add form open', async () => {
+      stubFetch(emptyProbes)
+      renderWithProviders(<AdminProbesPage />)
+
+      expect(await screen.findByRole('form', { name: 'New probe' })).toBeInTheDocument()
+    })
+
+    it('opens with a back link to Admin', async () => {
+      stubFetch(oneProbe)
+      renderWithProviders(<AdminProbesPage />)
+
+      expect(await screen.findByRole('link', { name: 'Back to Admin' })).toHaveAttribute('href', '/admin')
+    })
+
+    it('Poll now and Pause carry their words; More opens the same actions as labelled buttons', async () => {
+      const calls = stubFetch({
+        ...oneProbe,
+        '/api/v1/probes/probe-1/pause': { status: 200, body: { ...oneProbe['/api/v1/probes'].body[0], isPaused: true } },
+      })
+      const user = userEvent.setup()
+      renderWithProviders(<AdminProbesPage />)
+
+      await waitFor(() => expect(screen.getByRole('link', { name: 'NAS' })).toBeInTheDocument())
+      expect(screen.getByRole('button', { name: 'Poll now: NAS' })).toHaveTextContent('Poll now')
+      expect(screen.getByRole('button', { name: 'Pause NAS' })).toHaveTextContent('Pause')
+
+      const more = screen.getByRole('button', { name: 'More actions for NAS' })
+      expect(more).toHaveTextContent('More')
+      await user.click(more)
+      expect(more).toHaveAttribute('aria-expanded', 'true')
+
+      const strip = document.getElementById(String(more.getAttribute('aria-controls')))
+      expect(strip).not.toBeNull()
+      const actions = within(strip as HTMLElement).getAllByRole('button').map((button) => button.textContent)
+      expect(actions).toEqual(['Edit', 'Poll now', 'Pause', 'Delete'])
+
+      await user.click(within(strip as HTMLElement).getByRole('button', { name: 'Pause NAS' }))
+      await waitFor(() => expect(calls.some((call) => call.path === '/api/v1/probes/probe-1/pause')).toBe(true))
+    })
+
+    it('the position select moves a probe straight to the chosen place', async () => {
+      const base = oneProbe['/api/v1/probes'].body[0]
+      const calls = stubFetch({
+        '/api/v1/probes': {
+          body: [
+            { ...base, id: 'a', name: 'A', position: 0 },
+            { ...base, id: 'b', name: 'B', position: 1 },
+            { ...base, id: 'c', name: 'C', position: 2 },
+          ],
+        },
+        '/api/v1/probe-groups': { body: [] },
+        '/api/v1/probes/order': { status: 204 },
+      })
+      const user = userEvent.setup()
+      renderWithProviders(<AdminProbesPage />)
+
+      await waitFor(() => expect(screen.getByRole('link', { name: 'C' })).toBeInTheDocument())
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Position of C' }), '01')
+
+      await waitFor(() => expect(calls.some((call) => call.path === '/api/v1/probes/order')).toBe(true))
+      const orderCall = calls.find((call) => call.path === '/api/v1/probes/order')
+      expect(JSON.parse(String(orderCall?.init?.body))).toEqual({ probeIds: ['c', 'a', 'b'] })
+    })
+
+    it('Pause all pauses every running probe in the section', async () => {
+      const calls = stubFetch({
+        ...twoProbes,
+        '/api/v1/probes/probe-1/pause': { status: 200, body: { ...twoProbes['/api/v1/probes'].body[0], isPaused: true } },
+        '/api/v1/probes/probe-2/pause': { status: 200, body: { ...twoProbes['/api/v1/probes'].body[1], isPaused: true } },
+      })
+      const user = userEvent.setup()
+      renderWithProviders(<AdminProbesPage />)
+
+      await waitFor(() => expect(screen.getByRole('link', { name: 'Router' })).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Pause all in Services' }))
+
+      await waitFor(() =>
+        expect(calls.filter((call) => call.path.endsWith('/pause') && call.init?.method === 'PUT')).toHaveLength(2),
+      )
+    })
+
+    it('an HTTP probe reads back the address its fields make', async () => {
+      stubFetch(emptyProbes)
+      const user = userEvent.setup()
+      renderWithProviders(<AdminProbesPage />)
+
+      await waitFor(() => expect(screen.getByLabelText('Name')).toBeInTheDocument())
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'HTTP/HTTPS')
+      await user.type(screen.getByLabelText('Host name or IP address'), 'nas.local')
+      await user.type(screen.getByLabelText('Path'), '/health')
+
+      expect(screen.getByText('http://nas.local/health')).toBeInTheDocument()
     })
   })
 })

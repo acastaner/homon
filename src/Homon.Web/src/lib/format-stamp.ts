@@ -1,5 +1,8 @@
+import { CLOCK } from '@/lib/format-clock'
+
 /**
- * A timestamp for an admin list, in the reader's own locale and time zone: "Oct 1, 04:30", or
+ * A timestamp for an admin list, in the reader's own locale and time zone, on the 24-hour clock
+ * every time in Homon uses (`CLOCK`, critique F11): "Oct 1, 04:30", or
  * "Oct 1, 2025, 04:30" when the year is not the current one (a stamp from last winter is
  * ambiguous without it, one from this week is noise with it). `{ time: false }` is the date alone,
  * for created and expiry dates where the hour means nothing.
@@ -22,7 +25,7 @@ export function formatStamp(
   return date.toLocaleString(undefined, {
     day: 'numeric',
     month: 'short',
-    ...(time ? { hour: '2-digit', minute: '2-digit' } : {}),
+    ...(time ? CLOCK : {}),
     ...(differentYear ? { year: 'numeric' } : {}),
   })
 }
