@@ -42,10 +42,19 @@ or switching back.
 **Phase 0 — scaffolding — is complete and the gate is green** (`./ci/run-ci.sh` →
 `PASS — web api e2e`). It left every module as an empty slot: a `README.md` under
 `src/Homon.Domain/<Module>/` stating what it will own, and nothing compiled. **Monitoring
-(002/003), Links (006), Pages (007), Weather (010/020) and Messaging (021) have since landed**;
-`Monitoring/` still owns the SMB and SNMP slots (004/005), `Calendar/` is still empty (011), and
-`Backups/` is retired — plan 021 superseded it. `plans/README.md` is the authority on what has
-landed; this paragraph is a summary and will go stale before that table does. The plumbing Phase 0
+(002/003), Links (006), Pages (007), Weather (010/020), Messaging (021) and Tempo (#28) have since
+landed**; `Monitoring/` still owns the SMB and SNMP slots (004/005), `Calendar/` is still empty
+(011), and `Backups/` is retired — plan 021 superseded it. `plans/README.md` is the authority on
+what the numbered plans landed; Tempo came through the software factory instead (`factory/jobs/
+f001`–`f004`, released in 0.10.0), so it has no plan row. This paragraph is a summary and will go
+stale before either record does.
+
+**Tempo is optional and off by default** (`docs/ARCHITECTURE.md` §3.33): while it is off,
+`GET /api/v1/tempo` answers 204 and the dashboard leaves the section out entirely, unlike
+Weather's "not configured" panel. Its day runs 06:00 to 06:00 `Europe/Paris`, computed with
+`TimeZoneInfo` and the injected `TimeProvider` (never UTC or the server's zone), and its email goes
+through the alert outbox as an `AlertNotification` of kind `Tempo`, deduplicated by a unique index
+on `(Kind, TempoDay)` rather than in code. The plumbing Phase 0
 itself built: PostgreSQL + EF Core migrations (`migrate` verb, never on startup), ASP.NET
 Identity with a configuration-supplied bootstrap administrator and a cookie session, an
 `ApiKey` authentication scheme (`hmn_…` keys, `create-api-key` verb), a `Reader` policy
