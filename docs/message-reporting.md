@@ -8,7 +8,7 @@ its row on the dashboard goes red on its own.
 All the judgement is on your side. Homon stores what you send, derives a status from it, and
 watches the clock. It knows nothing about restic, exit codes or log formats.
 
-New to this? [Reporter probe](probes/reporter.md) is the short version. See
+New to this? [Reporter probe](https://github.com/acastaner/homon/wiki/Reporter-probe) is the short version. See
 `docs/ARCHITECTURE.md` §3.25–§3.27 for why it is built this way.
 
 **The machine-readable contract** is at `GET /api/v1/openapi.json`, served anonymously and
