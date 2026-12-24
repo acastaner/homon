@@ -54,6 +54,7 @@ skipped. `ci/README.md` explains it.
 | `docs/ARCHITECTURE.md` | The decision record: what was chosen, what was rejected, why. |
 | `docs/STACK.md` | Languages, versions, conventions, and which agent skills apply. |
 | `docs/MODULES.md` | The modules, their requirements, and the constraints already known. |
+| `docs/probes/` | How each kind of probe works, for people who are new to Homon. Start here. |
 | `docs/message-reporting.md` | How a script on another host reports to Homon, and what each field does. |
 | `docs/design-brief.md` | The brief for the design pass. |
 | `docs/postgres-setup-dev.md` | The development database. |
